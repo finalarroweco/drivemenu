@@ -62,9 +62,14 @@
       if (m.includes('duplicate key') && m.includes('slug')) return lang === 'ar' ? 'هذا الرابط مستخدم، اختر رابط آخر' : 'This link is taken, choose another';
       return App.t('error') + ': ' + m;
     },
+    optsGroup(opts) {
+      const out = [], idx = {};
+      (opts || []).forEach(o => { const k = (o.group_en || '') + '|' + (o.name_en || o.name_ar); if (idx[k] != null) out[idx[k]].n++; else { idx[k] = out.length; out.push({ o, n: 1 }); } });
+      return out.map(x => (x.n > 1 ? x.n + '× ' : '') + App.L(x.o, 'name'));
+    },
     optsText(opts) {
       if (!opts || !opts.length) return '';
-      return ' (' + opts.map(o => App.esc(App.L(o, 'name'))).join(lang === 'ar' ? '، ' : ', ') + ')';
+      return ' (' + App.optsGroup(opts).map(s => App.esc(s)).join(lang === 'ar' ? '، ' : ', ') + ')';
     },
     async callFn(name, body, auth) {
       const cfg = window.APP_CONFIG || {};
