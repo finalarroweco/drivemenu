@@ -40,6 +40,7 @@
   .stats div { font-size: .8rem; color: var(--muted); }
   .stats b { display: block; color: var(--ink); font-size: 1rem; }
   @media (max-width: 900px) { .board { grid-template-columns: 1fr; } .stats { display: none; } }
+.srcb{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:.9rem;background:#EEF2FF;color:#3730A3}.srcb.pk{background:#ECFDF5;color:#047857}.srcb.ct{background:#F3F4F6;color:#111}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
@@ -113,7 +114,7 @@ async function fetchOrders() {
   data.forEach(o => seen.add(o.id));
   if (fresh.length && !firstLoad) {
     beep(); App.toast(t('new_order_toast') + ' #' + fresh.map(o => o.order_number).join(', #'), 'ok');
-    if (document.hidden || !document.hasFocus()) fresh.forEach(o => PWA.notify(t('notif_new_order') + ' #' + o.order_number, [[o.car_make, o.car_color].filter(Boolean).join(' '), o.car_plate, o.scheduled_for ? '⏰ ' + whenLabel(o.scheduled_for) : ''].filter(Boolean).join(' · ') || t('notif_tap'), '/cashier?r=' + R.id, 'order-' + o.id));
+    if (document.hidden || !document.hasFocus()) fresh.forEach(o => PWA.notify(t('notif_new_order') + ' #' + o.order_number, [srcText(o), o.scheduled_for ? '⏰ ' + whenLabel(o.scheduled_for) : ''].filter(Boolean).join(' · ') || t('notif_tap'), '/cashier?r=' + R.id, 'order-' + o.id));
   }
   firstLoad = false;
   orders = data; render(); stats();
@@ -147,6 +148,16 @@ function whenLabel(iso) {
 }
 function dur(min) { const h = Math.floor(min / 60), m = min % 60; return (h ? h + ' ' + t('hours_short') + ' ' : '') + (m || !h ? m + ' ' + t('min_short') : ''); }
 function baseMin(o) { const l = App.minutesLeft(o.estimated_ready_at); return o.scheduled_for && l != null ? Math.max(5, l) : (o.estimated_minutes ?? 10); }
+const LX = (a, b) => (App.lang === 'ar' ? a : b);
+function srcLine(o) {
+  const ty = o.order_type || 'car';
+  if (ty === 'table') return `<div class="row wrap" style="gap:8px;align-items:center"><span class="srcb tb">🍽 ${LX('طاولة', 'Table')}</span><span class="plate" style="font-size:1.25rem">${esc(o.table_label || '')}</span></div>`;
+  if (ty === 'pickup') return `<div class="row wrap" style="gap:8px"><span class="srcb pk">🛍 ${LX('استلام من المحل', 'Pickup inside')}</span></div>`;
+  if (ty === 'counter') return `<div class="row wrap" style="gap:8px"><span class="srcb ct">🧾 ${LX('كاونتر', 'Counter')}</span>${o.table_label ? `<span class="plate">${esc(o.table_label)}</span>` : ''}</div>`;
+  return `<div style="font-weight:700;font-size:1.05rem">🚗 ${esc([o.car_make, o.car_color].filter(Boolean).join(' · ') || '—')}</div>
+      <div class="row wrap" style="margin-top:6px;gap:8px"><span class="plate" dir="ltr">${esc(o.car_plate || '')}</span>${o.parking_spot ? `<span class="badge">P ${esc(o.parking_spot)}</span>` : ''}</div>`;
+}
+function srcText(o) { const ty = o.order_type || 'car'; return ty === 'table' ? LX('طاولة ', 'Table ') + (o.table_label || '') : ty === 'pickup' ? LX('استلام', 'Pickup') : ty === 'counter' ? LX('كاونتر', 'Counter') : [o.car_make, o.car_color, o.car_plate].filter(Boolean).join(' '); }
 function card(o) {
   const cls = o.status === 'pending' ? 'new' : o.status === 'preparing' ? 'prep' : 'ready';
   const left = App.minutesLeft(o.estimated_ready_at);
@@ -164,14 +175,13 @@ function card(o) {
       <span class="stepper"><button data-adj="${o.id}" data-d="-5">−</button><span class="num">${m} ${t('min_short')}</span><button data-adj="${o.id}" data-d="5">+</button></span>
       ${adj[o.id] != null ? `<button class="btn sm" data-act="set_time" data-id="${o.id}">${t('save')}</button>` : ''}</div>
     <div class="actions"><button class="btn ok" data-act="ready" data-id="${o.id}">🔔 ${t('mark_ready')}</button></div>`;
-  else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">🚗 ${t('delivered')}</button></div>`;
+  else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${(o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
   return `<article class="oc ${cls} ${o.arrived_at ? 'here' : ''} ${far ? 'later' : ''}">
     <div class="row spread"><span class="onum">#${o.order_number}</span><span class="small muted">${App.timeAgo(o.created_at)}</span></div>
     ${o.scheduled_for && !['ready'].includes(o.status) ? `<div class="sched ${far ? '' : 'due'}"><span>⏰ ${t('pickup_at')} ${esc(whenLabel(o.scheduled_for))}</span>${far ? `<span class="small">${t('in_time').replace('{d}', dur(left))}</span>` : ''}</div>` : ''}
     ${o.arrived_at ? `<div class="badge info" style="margin-top:8px">📍 ${t('arrived')}</div>` : ''}
     <div class="car">
-      <div style="font-weight:700;font-size:1.05rem">🚗 ${esc([o.car_make, o.car_color].filter(Boolean).join(' · ') || '—')}</div>
-      <div class="row wrap" style="margin-top:6px;gap:8px"><span class="plate" dir="ltr">${esc(o.car_plate)}</span>${o.parking_spot ? `<span class="badge">P ${esc(o.parking_spot)}</span>` : ''}</div>
+      ${srcLine(o)}
       ${o.customer_name || o.customer_phone ? `<div class="small muted" style="margin-top:6px">${esc(o.customer_name || '')} ${o.customer_phone ? `· <a href="tel:${esc(o.customer_phone)}" dir="ltr">${esc(o.customer_phone)}</a>` : ''}</div>` : ''}
     </div>
     <div class="its">${o.order_items.map(i => `<div><b>${i.qty}×</b> ${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="small" style="color:var(--brand);padding-inline-start:28px">${i.options.map(x => esc(App.L(x, 'name'))).join(' · ')}</div>` : ''}${i.note ? `<div class="small" style="padding-inline-start:28px;font-weight:700;color:#B45309">📝 ${esc(i.note)}</div>` : ''}</div>`).join('')}</div>

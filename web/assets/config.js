@@ -1,6 +1,11 @@
+// Production (drivemenu.app) uses the live database; preview deployments and local copies use the test database.
+(function () {
+  var h = location.hostname, prod = h === 'drivemenu.app' || h === 'www.drivemenu.app';
+  window.DM_ENV = prod ? 'prod' : 'dev';
+})();
 window.APP_CONFIG = {
-  SUPABASE_URL: 'https://npkgoyfehoclurspzdvn.supabase.co',
-  SUPABASE_KEY: 'sb_publishable_hF_KW3H6TQY7H7FnixEjgA_OthOhnhT',
+  SUPABASE_URL: DM_ENV === 'prod' ? 'https://npkgoyfehoclurspzdvn.supabase.co' : 'https://pvrlxftwrdwgcwknphzg.supabase.co',
+  SUPABASE_KEY: DM_ENV === 'prod' ? 'sb_publishable_hF_KW3H6TQY7H7FnixEjgA_OthOhnhT' : 'sb_publishable_fftTeAl8jOddpQ9oo_iNZQ_llNv3us2',
   CONTACT_EMAIL: 'sales@drivemenu.app' // shown on /privacy and /terms
 };
 
@@ -23,3 +28,11 @@ window.APP_CONFIG = {
     show((errors.length ? errors.join('\n') + '\n' : '') + why);
   }, 15000);
 })();
+
+// Test-environment strip so preview links are never confused with the live system
+if (window.DM_ENV === 'dev') document.addEventListener('DOMContentLoaded', function () {
+  var b = document.createElement('div');
+  b.textContent = 'نسخة تجريبية · TEST';
+  b.style.cssText = 'position:fixed;bottom:0;left:0;z-index:9999;background:#7C3AED;color:#fff;font:700 11px sans-serif;padding:3px 10px;border-top-right-radius:8px;pointer-events:none;opacity:.85';
+  document.body.appendChild(b);
+});

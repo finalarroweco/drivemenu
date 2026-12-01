@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>POS · DriveMenu</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1C1A17">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<style>
+  html, body { height: 100%; }
+  body { background: #F2EEE8; overflow: hidden; }
+  .topbar { background: #1C1A17; border: 0; }
+  .topbar .inner { height: 56px; color: #fff; }
+  .topbar .logo { color: #fff; }
+  .topbar .btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); color: #fff; }
+  .topbar .btn.primary { background: var(--brand); border-color: var(--brand); }
+  .topbar select { width: auto; background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.14); }
+  .chip-shift { font-size: .85rem; background: rgba(255,255,255,.1); border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+  .chip-shift b { color: #9AE6B4; }
+  .pos { display: grid; grid-template-columns: 150px 1fr 380px; height: calc(100vh - 56px); }
+  .cats { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #fff; border-inline-end: 1px solid var(--line); }
+  .cats button { border: 0; background: #F4F0EA; border-radius: 12px; padding: 14px 8px; font: inherit; font-weight: 700; cursor: pointer; text-align: center; color: var(--ink); }
+  .cats button.on { background: var(--ink); color: #fff; }
+  .items { overflow-y: auto; padding: 12px; }
+  .search { margin-bottom: 10px; }
+  .igrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .it { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 0; cursor: pointer; text-align: start; font: inherit; display: flex; flex-direction: column; overflow: hidden; min-height: 150px; color: var(--ink); }
+  .it:active { transform: scale(.98); }
+  .it img, .it .ph { width: 100%; height: 86px; object-fit: cover; background: #F4F0EA; display: grid; place-items: center; font-size: 28px; color: #bbb; }
+  .it .nm { padding: 8px 10px 0; font-weight: 700; font-size: .92rem; line-height: 1.3; }
+  .it .pr { padding: 2px 10px 10px; color: var(--brand); font-weight: 700; font-size: .9rem; margin-top: auto; }
+  .it.off { opacity: .4; }
+  .cart { background: #fff; border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .cart-h { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .lines { flex: 1; overflow-y: auto; padding: 6px 14px; }
+  .ln { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .ln .nm { flex: 1; min-width: 0; }
+  .ln .nm b { display: block; font-size: .95rem; }
+  .ln .op { font-size: .78rem; color: var(--brand); }
+  .qt { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .qt button { border: 0; background: #F4F0EA; width: 32px; height: 32px; font-size: 18px; font-weight: 700; cursor: pointer; }
+  .qt span { min-width: 30px; text-align: center; font-weight: 700; }
+  .ln .lt { min-width: 70px; text-align: end; font-weight: 700; font-size: .92rem; }
+  .cart-f { border-top: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .tot { display: flex; justify-content: space-between; font-size: .92rem; }
+  .tot.big { font-size: 1.5rem; font-weight: 800; }
+  .paybtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .paybtns .btn { padding: 18px 10px; font-size: 1.1rem; border-radius: 14px; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .meta input { padding: 8px 10px; font-size: .9rem; }
+  .kit { display: flex; align-items: center; gap: 8px; font-size: .9rem; font-weight: 600; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: grid; place-items: center; padding: 16px; }
+  .modal { background: #fff; border-radius: 20px; padding: 20px; width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto; }
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .quick .btn { padding: 14px 4px; font-size: 1rem; }
+  .bigin { font-size: 2rem; text-align: center; font-weight: 800; padding: 10px; }
+  .change { background: var(--ok-soft); color: var(--ok); border-radius: 14px; padding: 12px; text-align: center; font-size: 1.4rem; font-weight: 800; }
+  .optc { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin-top: 6px; cursor: pointer; }
+  .optc.on { border-color: var(--brand); background: var(--brand-soft); }
+  .center { display: grid; place-items: center; height: calc(100vh - 56px); }
+  .uo { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .zt td { padding: 6px 4px; border-bottom: 1px solid var(--line); } .zt td:last-child { text-align: end; font-weight: 700; }
+  @media (max-width: 1000px) { .pos { grid-template-columns: 110px 1fr 320px; } }
+  @media (max-width: 760px) { body { overflow: auto; } .pos { grid-template-columns: 1fr; height: auto; } .cats { flex-direction: row; overflow-x: auto; } .cats button { white-space: nowrap; } .cart { min-height: 70vh; } }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="inner" style="padding:0 14px">
+  <a class="logo" href="/dashboard"><span class="logo-mark">🧾</span><span id="rName">POS</span></a>
+  <select id="rSel" class="hidden"></select>
+  <div class="grow"></div>
+  <span class="chip-shift hidden" id="shiftChip"></span>
+  <button class="btn sm hidden" id="btnUnpaid">💵 <span data-x="unpaid_orders"></span> <b id="unpaidN">0</b></button>
+  <button class="btn sm hidden" id="btnClose">🔒 <span data-x="close_shift"></span></button>
+  <button class="langsw" data-lang-toggle aria-label="Language"></button>
+</div></header>
+<div id="root"><div class="center"><div class="spinner"></div></div></div>
+<div id="modal"></div>
+<iframe id="printFrame" style="position:fixed;width:0;height:0;border:0;right:-9999px" title="print"></iframe>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
+const X = {
+  ar: { unpaid_orders: 'للتحصيل', close_shift: 'إغلاق الوردية', open_shift: 'فتح وردية', opening_cash: 'الكاش في الدرج عند البداية', open: 'افتح الوردية',
+    no_pos: 'خدمة نقطة البيع غير مفعّلة لهذا المحل', search: 'ابحث عن صنف…', all: 'الكل', new_sale: 'طلب جديد', empty_cart: 'اختر أصناف من القائمة',
+    subtotal: 'المجموع', discount: 'خصم', total: 'الإجمالي', vat_incl: 'شامل ضريبة {r}%', cash: 'نقدي', card: 'بطاقة', table: 'طاولة', customer: 'اسم الزبون',
+    to_kitchen: 'إرسال للمطبخ (يطلع بشاشة الكاشير)', tendered: 'المبلغ المستلم', exact: 'المبلغ بالضبط', change: 'الباقي للزبون', confirm: 'تأكيد',
+    cancel: 'إلغاء', print: 'طباعة', done: 'طلب جديد', receipt: 'الإيصال', order_no: 'طلب رقم', paid_ok: 'تم الدفع', shift: 'وردية',
+    since: 'من', sales: 'مبيعات', orders: 'طلبات', counted_cash: 'الكاش الفعلي في الدرج', expected: 'المتوقع في الدرج', difference: 'الفرق',
+    close_confirm: 'إغلاق الوردية', z_report: 'تقرير إغلاق الوردية', opening: 'كاش البداية', cash_sales: 'مبيعات نقدي', card_sales: 'مبيعات بطاقة',
+    total_sales: 'إجمالي المبيعات', vat: 'الضريبة', cancelled: 'ملغية', collect: 'تحصيل', no_unpaid: 'ما في طلبات بانتظار الدفع', add: 'أضف',
+    vat_no: 'الرقم الضريبي', thanks: 'شكراً لزيارتكم', auto_print: 'طباعة تلقائية', counter: 'كاونتر', note: 'ملاحظة', required: 'مطلوب', pick_one: 'اختر واحد', pick_many: 'اختر أكثر من واحد' },
+  en: { unpaid_orders: 'To collect', close_shift: 'Close shift', open_shift: 'Open a shift', opening_cash: 'Cash in drawer at start', open: 'Open shift',
+    no_pos: 'POS is not active for this restaurant', search: 'Search items…', all: 'All', new_sale: 'New sale', empty_cart: 'Tap items to add them',
+    subtotal: 'Subtotal', discount: 'Discount', total: 'Total', vat_incl: 'Incl. {r}% VAT', cash: 'Cash', card: 'Card', table: 'Table', customer: 'Customer name',
+    to_kitchen: 'Send to kitchen (shows on cashier board)', tendered: 'Amount received', exact: 'Exact', change: 'Change due', confirm: 'Confirm',
+    cancel: 'Cancel', print: 'Print', done: 'New sale', receipt: 'Receipt', order_no: 'Order', paid_ok: 'Paid', shift: 'Shift',
+    since: 'since', sales: 'Sales', orders: 'Orders', counted_cash: 'Cash counted in drawer', expected: 'Expected in drawer', difference: 'Difference',
+    close_confirm: 'Close shift', z_report: 'Shift close report', opening: 'Opening cash', cash_sales: 'Cash sales', card_sales: 'Card sales',
+    total_sales: 'Total sales', vat: 'VAT', cancelled: 'Cancelled', collect: 'Collect', no_unpaid: 'No orders waiting for payment', add: 'Add',
+    vat_no: 'VAT no.', thanks: 'Thank you for visiting', auto_print: 'Auto print', counter: 'Counter', note: 'Note', required: 'Required', pick_one: 'Pick one', pick_many: 'Pick any' }
+};
+const x = k => (X[App.lang] || X.ar)[k] || X.ar[k] || k;
+const money = v => App.money(v, R ? R.currency : 'OMR');
+let R = null, cats = [], items = [], shift = null, cart = [], cat = 'all', q = '', unpaid = [], channel = null;
+let meta = { table_label: '', customer_name: '', discount: 0, send_to_kitchen: false };
+let autoPrint = true; try { autoPrint = localStorage.getItem('pos-autoprint') !== '0'; } catch (e) {}
+
+function applyX() { document.querySelectorAll('[data-x]').forEach(e => e.textContent = x(e.dataset.x)); }
+
+async function init() {
+  const session = await App.requireAuth(); if (!session) return;
+  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(*)').eq('user_id', session.user.id);
+  const list = (mem || []).map(m => m.restaurants).filter(Boolean);
+  if (!list.length) { location.href = '/dashboard'; return; }
+  const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('pos-r');
+  R = list.find(r => r.id === want) || list[0];
+  localStorage.setItem('pos-r', R.id);
+  if (list.length > 1) {
+    $('rSel').classList.remove('hidden');
+    $('rSel').innerHTML = list.map(r => `<option value="${r.id}" ${r.id === R.id ? 'selected' : ''}>${esc(App.L(r, 'name'))}</option>`).join('');
+    $('rSel').onchange = () => { location.search = '?r=' + $('rSel').value; };
+  }
+  $('rName').textContent = App.L(R, 'name');
+  const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id).eq('service', 'pos').maybeSingle();
+  if (!sv || !sv.active || (sv.until && new Date(sv.until) < new Date())) { $('root').innerHTML = `<div class="center"><div class="card" style="text-align:center"><h2>🔒</h2><p>${x('no_pos')}</p><a class="btn" href="/dashboard">← Dashboard</a></div></div>`; return; }
+  const [c, m] = await Promise.all([
+    sb.from('categories').select('*').eq('restaurant_id', R.id).order('sort_order').order('created_at'),
+    sb.from('menu_items').select('*').eq('restaurant_id', R.id).order('sort_order').order('created_at')
+  ]);
+  cats = c.data || []; items = m.data || [];
+  await loadShift();
+  channel = sb.channel('pos-' + R.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'restaurant_id=eq.' + R.id }, () => { loadUnpaid(); if (shift) refreshShift(); }).subscribe();
+}
+
+async function loadShift() {
+  const { data, error } = await sb.rpc('pos_current_shift', { p_restaurant: R.id });
+  if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+  shift = data;
+  if (!shift) { renderOpen(); return; }
+  renderPos(); loadUnpaid();
+}
+async function refreshShift() { const { data } = await sb.rpc('pos_current_shift', { p_restaurant: R.id }); shift = data; renderChip(); }
+function renderChip() {
+  const on = !!shift;
+  $('shiftChip').classList.toggle('hidden', !on); $('btnClose').classList.toggle('hidden', !on); $('btnUnpaid').classList.toggle('hidden', !on);
+  if (!on) return;
+  const tm = new Date(shift.opened_at).toLocaleTimeString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' });
+  $('shiftChip').innerHTML = `${x('shift')} ${x('since')} ${tm} · ${x('orders')} ${shift.orders} · ${x('sales')} <b>${money(shift.total_sales)}</b>`;
+}
+
+function renderOpen() {
+  renderChip();
+  $('root').innerHTML = `<div class="center"><form class="card" id="fOpen" style="width:360px;text-align:center"><h2>🔓 ${x('open_shift')}</h2>
+    <label class="field"><span>${x('opening_cash')}</span><input name="cash" type="number" step="0.001" min="0" value="0" class="bigin" dir="ltr"></label>
+    <button class="btn primary lg block" type="submit" style="margin-top:12px">${x('open')}</button></form></div>`;
+  $('fOpen').onsubmit = async e => {
+    e.preventDefault();
+    const { data, error } = await sb.rpc('pos_open_shift', { p_restaurant: R.id, p_opening_cash: Number(e.target.cash.value || 0) });
+    if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+    shift = data; renderPos(); loadUnpaid();
+  };
+}
+
+// ---------- main screen ----------
+function renderPos() {
+  renderChip();
+  $('root').innerHTML = `<div class="pos">
+    <nav class="cats" id="cats"></nav>
+    <section class="items"><input class="search" id="q" placeholder="${x('search')}" value="${esc(q)}"><div class="igrid" id="igrid"></div></section>
+    <aside class="cart">
+      <div class="cart-h"><b>🧾 ${x('new_sale')}</b><button class="btn ghost sm" id="clear">✕</button></div>
+      <div class="lines" id="lines"></div>
+      <div class="cart-f" id="cartF"></div>
+    </aside></div>`;
+  $('q').oninput = e => { q = e.target.value.trim().toLowerCase(); renderItems(); };
+  $('clear').onclick = () => { cart = []; meta = { table_label: '', customer_name: '', discount: 0, send_to_kitchen: false }; renderCart(); };
+  renderCats(); renderItems(); renderCart();
+}
+function renderCats() {
+  const list = [{ id: 'all', name_ar: x('all'), name_en: x('all') }].concat(cats.filter(c => items.some(i => i.category_id === c.id)));
+  $('cats').innerHTML = list.map(c => `<button class="${cat === c.id ? 'on' : ''}" data-c="${c.id}">${esc(App.L(c, 'name'))}</button>`).join('');
+  $('cats').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cat = b.dataset.c; renderCats(); renderItems(); });
+}
+function renderItems() {
+  const list = items.filter(i => (cat === 'all' || i.category_id === cat) && (!q || (i.name_ar + ' ' + i.name_en).toLowerCase().includes(q)));
+  $('igrid').innerHTML = list.map(i => `<button class="it ${i.is_available ? '' : 'off'}" data-i="${i.id}">${i.image_url ? `<img src="${esc(i.image_url)}" alt="" loading="lazy">` : `<div class="ph">${esc(App.L(i, 'name').charAt(0))}</div>`}
+    <span class="nm">${esc(App.L(i, 'name'))}</span><span class="pr num">${money(i.price)}</span></button>`).join('');
+  $('igrid').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = items.find(z => z.id === b.dataset.i); if ((i.options || []).length) pickOptions(i); else addLine(i, {}); });
+}
+function extras(i, opts) { let s = 0; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) s += Number(c.price || 0); })); return s; }
+function optLabel(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); return out.join(' · '); }
+function addLine(i, opts) {
+  const key = i.id + JSON.stringify(opts);
+  const ex = cart.find(l => l.key === key);
+  if (ex) ex.qty++; else cart.push({ key, item: i, opts, qty: 1, unit: Number(i.price) + extras(i, opts) });
+  renderCart();
+}
+function totals() {
+  const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0);
+  const disc = Math.min(Math.max(Number(meta.discount) || 0, 0), sub);
+  const total = sub - disc, rate = Number(R.vat_rate || 0);
+  return { sub, disc, total, vat: Math.round(total * rate / (100 + rate) * 1000) / 1000, rate };
+}
+function renderCart() {
+  $('lines').innerHTML = cart.length ? cart.map((l, k) => `<div class="ln"><div class="nm"><b>${esc(App.L(l.item, 'name'))}</b>${optLabel(l.item, l.opts) ? `<div class="op">${esc(optLabel(l.item, l.opts))}</div>` : ''}<span class="small muted num">${money(l.unit)}</span></div>
+    <span class="qt"><button data-dec="${k}">−</button><span>${l.qty}</span><button data-inc="${k}">+</button></span><span class="lt num">${money(l.unit * l.qty)}</span></div>`).join('')
+    : `<div class="empty small" style="padding:40px 10px">${x('empty_cart')}</div>`;
+  $('lines').querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.dec]; l.qty--; if (l.qty < 1) cart.splice(+b.dataset.dec, 1); renderCart(); });
+  $('lines').querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { cart[+b.dataset.inc].qty++; renderCart(); });
+  const T = totals();
+  $('cartF').innerHTML = `
+    <div class="meta"><input id="mTable" placeholder="${x('table')}" value="${esc(meta.table_label)}" maxlength="20"><input id="mName" placeholder="${x('customer')}" value="${esc(meta.customer_name)}" maxlength="60"></div>
+    <label class="kit"><input type="checkbox" id="mKit" ${meta.send_to_kitchen ? 'checked' : ''} style="width:auto"> ${x('to_kitchen')}</label>
+    <div class="tot"><span>${x('subtotal')}</span><span class="num">${money(T.sub)}</span></div>
+    <div class="tot"><span>${x('discount')}</span><input id="mDisc" type="number" step="0.001" min="0" value="${meta.discount || ''}" placeholder="0" dir="ltr" style="width:110px;padding:4px 8px;text-align:end"></div>
+    <div class="tot big"><span>${x('total')}</span><span class="num">${money(T.total)}</span></div>
+    ${T.rate ? `<div class="tot small muted"><span>${x('vat_incl').replace('{r}', T.rate)}</span><span class="num">${money(T.vat)}</span></div>` : ''}
+    <div class="paybtns"><button class="btn ok" id="payCash" ${cart.length ? '' : 'disabled'}>💵 ${x('cash')}</button><button class="btn primary" id="payCard" ${cart.length ? '' : 'disabled'}>💳 ${x('card')}</button></div>`;
+  $('mTable').oninput = e => meta.table_label = e.target.value;
+  $('mName').oninput = e => meta.customer_name = e.target.value;
+  $('mKit').onchange = e => meta.send_to_kitchen = e.target.checked;
+  $('mDisc').onchange = e => { meta.discount = Number(e.target.value) || 0; renderCart(); };
+  $('payCash').onclick = () => cashModal();
+  $('payCard').onclick = () => submitSale('card', null);
+}
+
+// ---------- modals ----------
+function modal(html) { $('modal').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">${html}</div></div>`; $('mbg').onclick = e => { if (e.target.id === 'mbg') closeModal(); }; }
+function closeModal() { $('modal').innerHTML = ''; }
+function pickOptions(i) {
+  const sel = {};
+  const draw = () => {
+    const unit = Number(i.price) + extras(i, sel);
+    modal(`<h2 style="margin:0 0 4px">${esc(App.L(i, 'name'))}</h2><div class="muted num">${money(i.price)}</div>
+      ${(i.options || []).map(g => `<div style="margin-top:12px"><b>${esc(App.L(g, 'name'))}</b> <span class="small muted">${g.required ? x('required') + ' · ' : ''}${x(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span>
+        ${(g.choices || []).map(c => `<div class="optc ${(sel[g.id] || []).includes(c.id) ? 'on' : ''}" data-g="${esc(g.id)}" data-c="${esc(c.id)}"><span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</div>`).join('')}</div>`).join('')}
+      <div class="row" style="margin-top:16px"><button class="btn lg" id="oc">${x('cancel')}</button><button class="btn primary lg grow" id="oa">${x('add')} · ${money(unit)}</button></div>`);
+    document.querySelectorAll('.optc').forEach(el => el.onclick = () => {
+      const g = i.options.find(z => z.id === el.dataset.g), cur = new Set(sel[g.id] || []);
+      if (g.type === 'multi') { cur.has(el.dataset.c) ? cur.delete(el.dataset.c) : cur.add(el.dataset.c); sel[g.id] = [...cur]; } else sel[g.id] = [el.dataset.c];
+      draw();
+    });
+    $('oc').onclick = closeModal;
+    $('oa').onclick = () => { const miss = (i.options || []).find(g => g.required && !(sel[g.id] || []).length); if (miss) { App.toast(App.L(miss, 'name') + ' · ' + x('required'), 'bad'); return; } closeModal(); addLine(i, JSON.parse(JSON.stringify(sel))); };
+  };
+  draw();
+}
+function cashModal(onDone, totalOverride) {
+  const total = totalOverride ?? totals().total;
+  const ups = [...new Set([Math.ceil(total), Math.ceil(total / 5) * 5, Math.ceil(total / 10) * 10, Math.ceil(total / 20) * 20].filter(v => v > total))].slice(0, 3);
+  modal(`<h2 style="margin:0">💵 ${x('cash')}</h2><div class="tot big" style="margin:10px 0"><span>${x('total')}</span><span class="num">${money(total)}</span></div>
+    <label class="field"><span>${x('tendered')}</span><input id="tnd" type="number" step="0.001" min="0" class="bigin" dir="ltr" value="${total.toFixed(3)}"></label>
+    <div class="quick" style="margin:10px 0"><button class="btn" data-v="${total}">${x('exact')}</button>${ups.map(v => `<button class="btn num" data-v="${v}">${v}</button>`).join('')}</div>
+    <div class="change" id="chg"></div>
+    <div class="row" style="margin-top:14px"><button class="btn lg" id="cc">${x('cancel')}</button><button class="btn ok lg grow" id="ca">✓ ${x('confirm')}</button></div>`);
+  const upd = () => { const v = Number($('tnd').value) || 0; $('chg').innerHTML = `${x('change')}: <span class="num">${money(Math.max(v - total, 0))}</span>`; $('ca').disabled = v + 1e-9 < total; };
+  $('tnd').oninput = upd; upd(); $('tnd').select();
+  document.querySelectorAll('.quick [data-v]').forEach(b => b.onclick = () => { $('tnd').value = Number(b.dataset.v).toFixed(3); upd(); });
+  $('cc').onclick = closeModal;
+  $('ca').onclick = () => { const v = Number($('tnd').value) || 0; closeModal(); (onDone || (tv => submitSale('cash', tv)))(v); };
+}
+
+async function submitSale(method, tendered) {
+  if (!cart.length) return;
+  const T = totals();
+  const payload = { p_restaurant: R.id, p_items: cart.map(l => ({ id: l.item.id, qty: l.qty, options: l.opts })),
+    p_meta: { payment_method: method, tendered: method === 'cash' ? tendered : null, table_label: meta.table_label, customer_name: meta.customer_name, discount: T.disc, send_to_kitchen: meta.send_to_kitchen } };
+  document.querySelectorAll('.paybtns .btn').forEach(b => b.disabled = true);
+  const { data, error } = await sb.rpc('pos_create_order', payload);
+  if (error) { App.toast(App.errMsg(error), 'bad'); renderCart(); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
+  const sale = { ...data, method, lines: cart.map(l => ({ name: App.L(l.item, 'name'), opts: optLabel(l.item, l.opts), qty: l.qty, total: l.unit * l.qty })), table_label: meta.table_label, customer_name: meta.customer_name };
+  cart = []; meta = { table_label: '', customer_name: '', discount: 0, send_to_kitchen: false };
+  renderCart(); refreshShift();
+  receiptModal(sale);
+  if (autoPrint) printReceipt(sale);
+}
+
+function receiptHTML(s) {
+  const d = new Date(s.created_at || Date.now()).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  const rate = Number(R.vat_rate || 0);
+  return `<div class="rc"><div class="c b l">${esc(App.L(R, 'name'))}</div>${R.phone ? `<div class="c">${esc(R.phone)}</div>` : ''}${R.vat_number ? `<div class="c">${x('vat_no')}: ${esc(R.vat_number)}</div>` : ''}
+    <div class="hr"></div><div class="row2"><span>${x('order_no')} <b>#${s.order_number}</b></span><span>${d}</span></div>
+    ${s.table_label ? `<div>${x('table')}: <b>${esc(s.table_label)}</b></div>` : ''}${s.customer_name ? `<div>${esc(s.customer_name)}</div>` : ''}
+    <div class="hr"></div>${s.lines.map(l => `<div class="row2"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<br><small>${esc(l.opts)}</small>` : ''}</span><span>${money(l.total)}</span></div>`).join('')}
+    <div class="hr"></div>${Number(s.discount) ? `<div class="row2"><span>${x('subtotal')}</span><span>${money(s.subtotal)}</span></div><div class="row2"><span>${x('discount')}</span><span>−${money(s.discount)}</span></div>` : ''}
+    <div class="row2 b l"><span>${x('total')}</span><span>${money(s.total)}</span></div>
+    ${rate ? `<div class="row2"><span>${x('vat_incl').replace('{r}', rate)}</span><span>${money(s.vat_amount)}</span></div>` : ''}
+    <div class="row2"><span>${s.method === 'cash' ? x('cash') : x('card')}</span><span>${money(s.tendered || s.total)}</span></div>
+    ${s.change_due ? `<div class="row2"><span>${x('change')}</span><span>${money(s.change_due)}</span></div>` : ''}
+    <div class="hr"></div><div class="c">${esc(R.receipt_footer || x('thanks'))}</div><div class="c" style="font-size:10px;margin-top:4px">DriveMenu</div></div>`;
+}
+const RC_CSS = `body{margin:0;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;direction:${App.lang === 'ar' ? 'rtl' : 'ltr'}}.rc{width:72mm;padding:3mm;font-size:12px;color:#000}.c{text-align:center}.b{font-weight:700}.l{font-size:15px}.hr{border-top:1px dashed #000;margin:5px 0}.row2{display:flex;justify-content:space-between;gap:8px;padding:1px 0}small{color:#333}@page{size:80mm auto;margin:0}`;
+function printReceipt(s) { printDoc(receiptHTML(s)); }
+function printDoc(inner) {
+  const f = $('printFrame'), d = f.contentDocument;
+  d.open(); d.write(`<html><head><meta charset="utf-8"><style>${RC_CSS}</style></head><body>${inner}</body></html>`); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} }, 250);
+}
+function receiptModal(s) {
+  modal(`<div class="row spread"><h2 style="margin:0">✅ ${x('paid_ok')} · #${s.order_number}</h2></div>
+    ${s.change_due ? `<div class="change" style="margin:12px 0">${x('change')}: <span class="num">${money(s.change_due)}</span></div>` : ''}
+    <div style="background:#F7F5F1;border-radius:12px;padding:10px;display:flex;justify-content:center;margin:10px 0"><div style="background:#fff;box-shadow:var(--shadow)"><style>${RC_CSS.replace(/body\{[^}]*\}/, '')}</style>${receiptHTML(s)}</div></div>
+    <label class="kit"><input type="checkbox" id="ap" ${autoPrint ? 'checked' : ''} style="width:auto"> ${x('auto_print')}</label>
+    <div class="row" style="margin-top:12px"><button class="btn lg" id="rp">🖨 ${x('print')}</button><button class="btn primary lg grow" id="rd">${x('done')}</button></div>`);
+  $('ap').onchange = e => { autoPrint = e.target.checked; try { localStorage.setItem('pos-autoprint', autoPrint ? '1' : '0'); } catch (er) {} };
+  $('rp').onclick = () => printReceipt(s); $('rd').onclick = closeModal;
+}
+
+// ---------- unpaid orders (table / pickup / car paying at counter) ----------
+async function loadUnpaid() {
+  const { data } = await sb.from('orders').select('id,order_number,order_type,table_label,car_plate,total,status,created_at,customer_name')
+    .eq('restaurant_id', R.id).eq('payment_status', 'unpaid').in('status', ['pending', 'preparing', 'ready', 'completed']).order('created_at').limit(100);
+  unpaid = data || []; $('unpaidN').textContent = unpaid.length;
+}
+$('btnUnpaid').onclick = () => {
+  const src = o => o.order_type === 'table' ? '🍽 ' + x('table') + ' ' + esc(o.table_label || '') : o.order_type === 'pickup' ? '🛍 ' + t('pickup') : o.order_type === 'counter' ? '🧾 ' + x('counter') : '🚗 ' + esc(o.car_plate || '');
+  modal(`<h2 style="margin:0 0 8px">💵 ${x('unpaid_orders')}</h2>${unpaid.length ? unpaid.map(o => `<div class="uo"><div><b>#${o.order_number}</b> · ${src(o)}<div class="small muted">${App.timeAgo(o.created_at)}${o.customer_name ? ' · ' + esc(o.customer_name) : ''}</div></div>
+    <div class="row" style="gap:6px"><b class="num">${money(o.total)}</b><button class="btn ok sm" data-cash="${o.id}">💵</button><button class="btn primary sm" data-card="${o.id}">💳</button></div></div>`).join('') : `<div class="empty small">${x('no_unpaid')}</div>`}
+    <button class="btn block" style="margin-top:12px" id="uc">${x('cancel')}</button>`);
+  $('uc').onclick = closeModal;
+  const collect = async (id, method, tendered) => {
+    const { error } = await sb.rpc('pos_collect_order', { p_order: id, p_method: method, p_tendered: tendered ?? null });
+    if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+    App.toast(x('paid_ok'), 'ok'); await loadUnpaid(); refreshShift(); $('btnUnpaid').onclick();
+  };
+  document.querySelectorAll('[data-cash]').forEach(b => b.onclick = () => { const o = unpaid.find(z => z.id === b.dataset.cash); cashModal(v => collect(o.id, 'cash', v), Number(o.total)); });
+  document.querySelectorAll('[data-card]').forEach(b => b.onclick = () => collect(b.dataset.card, 'card'));
+};
+
+// ---------- close shift ----------
+function zHTML(s) {
+  const f = d => d ? new Date(d).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const diff = s.closing_cash != null ? Number(s.closing_cash) - Number(s.expected_cash) : null;
+  return `<div class="rc"><div class="c b l">${esc(App.L(R, 'name'))}</div><div class="c b">${x('z_report')}</div><div class="hr"></div>
+    <div class="row2"><span>${x('since')}</span><span>${f(s.opened_at)}</span></div><div class="row2"><span>→</span><span>${f(s.closed_at)}</span></div>
+    <div class="hr"></div>
+    <div class="row2"><span>${x('orders')}</span><span>${s.orders}</span></div><div class="row2"><span>${x('cancelled')}</span><span>${s.cancelled}</span></div>
+    <div class="row2"><span>${x('cash_sales')}</span><span>${money(s.cash_sales)}</span></div><div class="row2"><span>${x('card_sales')}</span><span>${money(s.card_sales)}</span></div>
+    <div class="row2 b"><span>${x('total_sales')}</span><span>${money(s.total_sales)}</span></div>
+    ${Number(s.discounts) ? `<div class="row2"><span>${x('discount')}</span><span>${money(s.discounts)}</span></div>` : ''}${Number(s.vat) ? `<div class="row2"><span>${x('vat')}</span><span>${money(s.vat)}</span></div>` : ''}
+    <div class="hr"></div><div class="row2"><span>${x('opening')}</span><span>${money(s.opening_cash)}</span></div><div class="row2"><span>${x('expected')}</span><span>${money(s.expected_cash)}</span></div>
+    ${s.closing_cash != null ? `<div class="row2"><span>${x('counted_cash')}</span><span>${money(s.closing_cash)}</span></div><div class="row2 b"><span>${x('difference')}</span><span>${diff >= 0 ? '+' : ''}${money(diff)}</span></div>` : ''}
+    ${s.note ? `<div class="hr"></div><div>${esc(s.note)}</div>` : ''}</div>`;
+}
+$('btnClose').onclick = async () => {
+  await refreshShift(); const s = shift;
+  modal(`<h2 style="margin:0">🔒 ${x('close_shift')}</h2>
+    <table class="zt" style="width:100%;margin:10px 0"><tr><td>${x('orders')}</td><td>${s.orders}</td></tr><tr><td>${x('cash_sales')}</td><td>${money(s.cash_sales)}</td></tr><tr><td>${x('card_sales')}</td><td>${money(s.card_sales)}</td></tr>
+      <tr><td>${x('opening')}</td><td>${money(s.opening_cash)}</td></tr><tr><td><b>${x('expected')}</b></td><td>${money(s.expected_cash)}</td></tr></table>
+    <label class="field"><span>${x('counted_cash')}</span><input id="cnt" type="number" step="0.001" min="0" class="bigin" dir="ltr" value="${Number(s.expected_cash).toFixed(3)}"></label>
+    <div class="change" id="dif" style="margin-top:8px"></div>
+    <label class="field" style="margin-top:8px"><span>${x('note')}</span><input id="cnote" maxlength="300"></label>
+    <div class="row" style="margin-top:14px"><button class="btn lg" id="zc">${x('cancel')}</button><button class="btn primary lg grow" id="za">${x('close_confirm')}</button></div>`);
+  const upd = () => { const d = (Number($('cnt').value) || 0) - Number(s.expected_cash); $('dif').style.background = Math.abs(d) < 0.0005 ? 'var(--ok-soft)' : 'var(--warn-soft)'; $('dif').style.color = Math.abs(d) < 0.0005 ? 'var(--ok)' : 'var(--warn)'; $('dif').innerHTML = `${x('difference')}: <span class="num">${d >= 0 ? '+' : ''}${money(d)}</span>`; };
+  $('cnt').oninput = upd; upd();
+  $('zc').onclick = closeModal;
+  $('za').onclick = async () => {
+    $('za').disabled = true;
+    const { data, error } = await sb.rpc('pos_close_shift', { p_shift: s.id, p_closing_cash: Number($('cnt').value) || 0, p_note: $('cnote').value || null });
+    if (error) { App.toast(App.errMsg(error), 'bad'); $('za').disabled = false; return; }
+    modal(`<h2 style="margin:0 0 10px">✅ ${x('z_report')}</h2><div style="background:#F7F5F1;border-radius:12px;padding:10px;display:flex;justify-content:center"><div style="background:#fff"><style>${RC_CSS.replace(/body\{[^}]*\}/, '')}</style>${zHTML(data)}</div></div>
+      <div class="row" style="margin-top:12px"><button class="btn lg" id="zp">🖨 ${x('print')}</button><button class="btn primary lg grow" id="zd">OK</button></div>`);
+    $('zp').onclick = () => printDoc(zHTML(data));
+    $('zd').onclick = () => { closeModal(); shift = null; renderOpen(); };
+  };
+};
+
+document.addEventListener('langchange', () => { applyX(); if (!R) return; if (shift) renderPos(); else renderOpen(); });
+applyX();
+init();
+</script>
+</body>
+</html>

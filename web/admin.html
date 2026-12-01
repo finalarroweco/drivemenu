@@ -11,6 +11,7 @@
   .kpi b { display: block; font-size: 1.6rem; }
   tr.off td { opacity: .55; }
   td .sub { display: block; font-size: .8rem; color: var(--muted); }
+.svcs{display:flex;flex-wrap:wrap;gap:4px}.svc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:.78rem;cursor:pointer;color:var(--muted)}.svc.on{background:var(--ok-soft);color:var(--ok);border-color:transparent;font-weight:700}.svc small{display:block;font-weight:500;font-size:.68rem}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
@@ -31,12 +32,14 @@
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
 <script src="/assets/reports.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let D = null, q = '';
 
+const LXA = (a, b) => (App.lang === 'ar' ? a : b);
 async function load() {
   const s = await App.requireAuth(); if (!s) return;
   const { data, error } = await sb.rpc('admin_overview');
@@ -56,6 +59,11 @@ function subCell(r) {
   return `${badge}<div class="row" style="gap:4px;margin-top:6px"><button class="btn sm" data-subext="${r.id}">${t(u && u > now ? 'sub_extend' : 'sub_activate')}</button>${u ? `<button class="btn ghost sm danger" data-subcancel="${r.id}">✕</button>` : ''}</div>`;
 }
 
+function svcCell(r) {
+  const now = new Date(), fmt = d => new Date(d).toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
+  return `<div class="svcs">${SERVICES.map(s => { const x = (r.services || []).find(v => v.service === s), on = x && x.active && (!x.until || new Date(x.until) > now);
+    return `<button class="svc ${on ? 'on' : ''}" data-svc="${s}" data-rid="${r.id}" title="${on && x.until ? fmt(x.until) : ''}">${on ? '✓ ' : ''}${t('svc_' + s)}${on && x.until ? `<small>${fmt(x.until)}</small>` : ''}</button>`; }).join('')}</div>`;
+}
 function render() {
   const T = D.totals;
   const list = D.restaurants.filter(r => !q || [r.name_ar, r.name_en, r.slug, r.owner_email].join(' ').toLowerCase().includes(q));
@@ -78,7 +86,7 @@ function render() {
         <td class="num">${r.items}</td><td class="num">${r.orders_today}</td><td class="num">${r.orders_month}</td>
         <td class="num">${App.money(r.sales_month, r.currency)}</td>
         <td class="small num">${fmtDate(r.last_order_at)}</td>
-        <td>${subCell(r)}</td>
+        <td style="min-width:320px">${svcCell(r)}</td>
         <td><span class="badge ${r.is_suspended ? 'bad' : r.is_open ? 'ok' : ''}">${r.is_suspended ? t('suspended') : r.is_open ? t('open_now') : t('closed_now')}</span>
           <button class="btn sm ${r.is_suspended ? '' : 'danger'}" data-sus="${r.id}" data-v="${r.is_suspended ? 0 : 1}" style="margin-inline-start:6px">${r.is_suspended ? t('unsuspend') : t('suspend')}</button></td>
       </tr>`).join('') || `<tr><td colspan="9" class="empty">—</td></tr>`}
@@ -94,6 +102,20 @@ function render() {
     if (!confirm(t('sub_confirm_cancel'))) return;
     b.disabled = true;
     const { error } = await sb.rpc('admin_set_subscription', { p_restaurant: b.dataset.subcancel, p_until: null });
+    if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
+    App.toast(t('saved'), 'ok'); load();
+  });
+  document.querySelectorAll('[data-svc]').forEach(b => b.onclick = async () => {
+    const r = D.restaurants.find(x => x.id === b.dataset.rid), s = b.dataset.svc, x = (r.services || []).find(v => v.service === s);
+    const on = b.classList.contains('on');
+    let active = true, until;
+    if (on) {
+      const ext = confirm(LXA('تمديد «' + t('svc_' + s) + '» سنة؟ (إلغاء = إيقاف الخدمة)', 'Extend "' + t('svc_' + s) + '" by 1 year? (Cancel = turn it off)'));
+      if (ext) { const base = x && x.until && new Date(x.until) > new Date() ? new Date(x.until) : new Date(); base.setFullYear(base.getFullYear() + 1); until = base.toISOString(); }
+      else { if (!confirm(LXA('إيقاف الخدمة؟', 'Turn this service off?'))) return; active = false; until = x ? x.until : null; }
+    } else { const d = new Date(); d.setFullYear(d.getFullYear() + 1); until = d.toISOString(); }
+    b.disabled = true;
+    const { error } = await sb.rpc('admin_set_service', { p_restaurant: r.id, p_service: s, p_active: active, p_until: until });
     if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
     App.toast(t('saved'), 'ok'); load();
   });

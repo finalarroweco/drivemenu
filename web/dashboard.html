@@ -41,6 +41,7 @@
   @keyframes fresh { 0% { background: var(--brand-soft); } 100% { background: transparent; } }
   @media (max-width: 820px) { .menu-grid, .qr-wrap { grid-template-columns: 1fr; } .kpis { grid-template-columns: 1fr; } }
   @media print { body * { visibility: hidden; } #printArea, #printArea * { visibility: visible; } #printArea { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; } }
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}.tcell{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}.tcell.off{opacity:.45}.tq canvas,.tq img{width:110px!important;height:110px!important}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
@@ -70,6 +71,7 @@
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script src="/assets/reports.js"></script>
@@ -96,6 +98,8 @@ async function loadMems(selectId) {
   const m = mems.find(x => x.restaurants.id === want) || mems[0];
   if (R && R.id !== m.restaurants.id) { stopOrdersLive(); seenOrders = null; }
   R = m.restaurants; role = m.role; localStorage.setItem('dash-r', R.id);
+  { const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id);
+    SVR = sv || []; SV = new Set(SVR.filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service)); }
   if (role !== 'owner' && ['menu', 'staff', 'settings', 'reports', 'coupons'].includes(tab)) tab = 'orders';
   $('rSel').classList.remove('hidden');
   $('rSel').innerHTML = mems.map(x => `<option value="${x.restaurants.id}" ${x.restaurants.id === R.id ? 'selected' : ''}>${esc(App.L(x.restaurants, 'name'))}</option>`).join('')
@@ -136,8 +140,11 @@ function renderCreate() {
 }
 
 // ---------- shell ----------
+let SV = new Set(), SVR = [];
+const LX = (a, b) => (App.lang === 'ar' ? a : b);
 function renderShell() {
-  const tabs = role === 'owner' ? ['menu', 'qr', 'orders', 'reports', 'coupons', 'staff', 'settings'] : ['qr', 'orders'];
+  const tabs = (role === 'owner' ? ['menu', 'qr', 'tables', 'orders', 'reports', 'coupons', 'staff', 'services', 'settings'] : ['qr', 'tables', 'orders']).filter(k => k !== 'tables' || SV.has('tables'));
+  if (!tabs.includes(tab)) tab = tabs[0];
   $('root').innerHTML = `
     <div class="row spread wrap" style="margin-bottom:6px">
       <div><h1 style="margin:0">${esc(App.L(R, 'name'))}</h1>
@@ -145,22 +152,21 @@ function renderShell() {
       <span class="badge ${R.is_suspended ? 'bad' : R.is_open ? 'ok' : 'bad'}">● ${R.is_suspended ? t('suspended') : t(R.is_open ? 'open_now' : 'closed_now')}</span>
     </div>
     ${subBanner()}
-    <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}</nav>
+    <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}${SV.has('pos') ? `<a class="tab" href="/pos?r=${R.id}" style="text-decoration:none">🧾 ${t('tab_pos')}</a>` : ''}</nav>
     <div id="pane"></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); });
-  ({ menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
+  ({ tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
 }
 
 function paneReports() { Reports.renderOwner($('pane'), R); }
 
 function subBanner() {
-  const until = R.subscription_until ? new Date(R.subscription_until) : null, now = new Date();
+  const now = new Date();
   const fmt = d => d.toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'medium' });
-  const mail = `<a class="btn sm primary" href="mailto:sales@drivemenu.app?subject=${encodeURIComponent('DriveMenu · ' + R.slug)}">✉ ${t('sub_contact')}</a>`;
-  if (!until) return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><div><b>🔒 ${t('sub_inactive_title')}</b><div class="small">${t('sub_inactive_body')}</div></div>${mail}</div></div>`;
-  if (until < now) return `<div class="card flat" style="background:var(--bad-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><div><b style="color:var(--bad)">⛔ ${t('sub_expired_title')}</b><div class="small">${t('sub_expired_body')}</div></div>${mail}</div></div>`;
-  const days = Math.ceil((until - now) / 864e5);
-  if (days <= 30) return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><b>⏳ ${t('sub_expiring').replace('{d}', days).replace('{date}', fmt(until))}</b>${mail.replace(t('sub_contact'), t('sub_renew'))}</div></div>`;
+  const mail = `<a class="btn sm primary" href="https://wa.me/96877455995?text=${encodeURIComponent('DriveMenu · ' + R.slug)}" target="_blank" rel="noopener">💬 ${t('sub_contact')}</a>`;
+  if (!SV.size) return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><div><b>🔒 ${t('svc_none_title')}</b><div class="small">${t('svc_none_body')}</div></div>${mail}</div></div>`;
+  const soon = SVR.filter(s => s.active && s.until && new Date(s.until) > now && (new Date(s.until) - now) < 30 * 864e5).sort((a, b) => new Date(a.until) - new Date(b.until))[0];
+  if (soon) { const until = new Date(soon.until), days = Math.ceil((until - now) / 864e5); return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><b>⏳ ${t('svc_' + soon.service)} · ${t('sub_expiring').replace('{d}', days).replace('{date}', fmt(until))}</b>${mail.replace(t('sub_contact'), t('sub_renew'))}</div></div>`; }
   return '';
 }
 
@@ -405,6 +411,42 @@ function itemModal(i, defCat) {
   if (i) $('di').onclick = async () => { if (!confirm(t('confirm_delete'))) return; await sb.from('menu_items').delete().eq('id', i.id); closeModal(); paneMenu(); };
 }
 
+// ---------- services ----------
+function paneServices() {
+  const fmt = d => new Date(d).toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'medium' });
+  $('pane').innerHTML = `<div class="card"><h2>${t('tab_services')}</h2><div class="stack">${SERVICES.map(s => {
+    const row = SVR.find(x => x.service === s), on = SV.has(s);
+    return `<div class="row spread wrap" style="padding:12px 0;border-bottom:1px solid var(--line)"><div><b>${t('svc_' + s)}</b><div class="small ${on ? '' : 'muted'}">${on ? (row && row.until ? t('svc_active_until').replace('{d}', fmt(row.until)) : t('svc_active')) : t('svc_inactive')}</div></div>
+      ${on ? '<span class="badge ok">✓</span>' : `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/96877455995?text=${encodeURIComponent(t('svc_request') + ': ' + t('svc_' + s) + ' · ' + R.slug)}">${t('svc_request')}</a>`}</div>`; }).join('')}</div></div>`;
+}
+
+// ---------- tables ----------
+async function paneTables() {
+  $('pane').innerHTML = '<div class="spinner"></div>';
+  const { data, error } = await sb.from('restaurant_tables').select('*').eq('restaurant_id', R.id).order('sort_order').order('created_at');
+  if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+  const list = data || [], own = role === 'owner';
+  const turl = tb => App.menuUrl(R.slug) + '?t=' + tb.id;
+  $('pane').innerHTML = `<div class="card"><div class="row spread wrap"><div><h2 style="margin:0">${t('tables_title')}</h2><p class="muted small" style="margin:4px 0 0">${t('tables_hint')}</p></div>
+      ${list.length ? `<button class="btn primary" id="tPrint">🖨 ${t('print_tables')}</button>` : ''}</div>
+    ${own ? `<div class="row wrap" style="margin:14px 0;gap:8px"><input id="tLabel" placeholder="${t('table_label')}" maxlength="20" style="max-width:200px"><button class="btn" id="tAdd">＋ ${t('add_table')}</button>
+      <span class="muted small" style="margin-inline-start:12px">${t('add_range')}:</span><input id="tFrom" type="number" min="1" value="1" style="width:80px"><span>–</span><input id="tTo" type="number" min="1" value="10" style="width:80px"><button class="btn" id="tRange">＋</button></div>` : ''}
+    <div class="tgrid">${list.map(tb => `<div class="tcell ${tb.is_active ? '' : 'off'}"><div class="tq" data-q="${tb.id}"></div><b>${t('table_word')} ${esc(tb.label)}</b>
+      ${own ? `<div class="row" style="gap:6px;justify-content:center"><button class="btn ghost sm" data-ttog="${tb.id}">${tb.is_active ? t('table_active') : t('table_off')}</button><button class="btn ghost sm danger" data-tdel="${tb.id}">✕</button></div>` : ''}</div>`).join('') || `<div class="empty small">${t('no_tables')}</div>`}</div></div>`;
+  list.forEach(tb => new QRCode(document.querySelector(`[data-q="${tb.id}"]`), { text: turl(tb), width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M }));
+  const add = async rows => { const { error } = await sb.from('restaurant_tables').insert(rows.map((label, k) => ({ restaurant_id: R.id, label: String(label), sort_order: list.length + k }))); if (error) { App.toast(App.errMsg(error), 'bad'); return; } paneTables(); };
+  if ($('tAdd')) $('tAdd').onclick = () => { const v = $('tLabel').value.trim(); if (v) add([v]); };
+  if ($('tRange')) $('tRange').onclick = () => { const a = +$('tFrom').value, b = +$('tTo').value; if (!(a >= 1 && b >= a && b - a < 100)) return; const have = new Set(list.map(x => x.label)); add(Array.from({ length: b - a + 1 }, (_, k) => String(a + k)).filter(x => !have.has(x))); };
+  document.querySelectorAll('[data-ttog]').forEach(b => b.onclick = async () => { const tb = list.find(x => x.id === b.dataset.ttog); await sb.from('restaurant_tables').update({ is_active: !tb.is_active }).eq('id', tb.id); paneTables(); });
+  document.querySelectorAll('[data-tdel]').forEach(b => b.onclick = async () => { if (!confirm(t('confirm_delete'))) return; await sb.from('restaurant_tables').delete().eq('id', b.dataset.tdel); paneTables(); });
+  if ($('tPrint')) $('tPrint').onclick = () => {
+    const cards = list.filter(x => x.is_active).map(tb => { const d = document.createElement('div'); new QRCode(d, { text: turl(tb), width: 360, height: 360, correctLevel: QRCode.CorrectLevel.M }); const cv = d.querySelector('canvas');
+      return `<div class="pcard"><div class="pname">${esc(R.name_ar)}</div><img src="${cv.toDataURL()}"><div class="ptab">${t('table_word')} ${esc(tb.label)}</div><div class="psub">${t('scan_table')}</div><div class="pfoot">drivemenu.app</div></div>`; }).join('');
+    $('printArea').innerHTML = `<style>@page{size:A4;margin:10mm}.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.pcard{border:2px solid #111;border-radius:6mm;padding:6mm;text-align:center;break-inside:avoid;font-family:inherit}.pcard img{width:55mm;height:55mm}.pname{font-size:16pt;font-weight:700}.ptab{font-size:26pt;font-weight:800;margin-top:2mm}.psub{font-size:11pt}.pfoot{font-size:9pt;color:#666;margin-top:2mm}</style><div class="pgrid">${cards}</div>`;
+    $('printArea').classList.remove('hidden'); setTimeout(() => { window.print(); $('printArea').classList.add('hidden'); }, 200);
+  };
+}
+
 // ---------- QR ----------
 function paneQR() {
   const url = App.menuUrl(R.slug);
@@ -448,7 +490,7 @@ async function paneOrders(silent) {
   const list = data || [];
   const freshIds = seenOrders ? list.filter(o => !seenOrders.has(o.id)).map(o => o.id) : [];
   seenOrders = new Set(list.map(o => o.id));
-  if (freshIds.length) { App.toast(t('new_order_toast'), 'ok'); if (document.hidden) { const o = list.find(x => x.id === freshIds[0]); PWA.notify(t('notif_new_order') + ' #' + o.order_number + ' · ' + App.L(R, 'name'), [o.car_make, o.car_color, o.car_plate].filter(Boolean).join(' · '), '/dashboard', 'order'); } }
+  if (freshIds.length) { App.toast(t('new_order_toast'), 'ok'); if (document.hidden) { const o = list.find(x => x.id === freshIds[0]); PWA.notify(t('notif_new_order') + ' #' + o.order_number + ' · ' + App.L(R, 'name'), [o.car_make, o.car_color, o.car_plate, o.table_label].filter(Boolean).join(' · '), '/dashboard', 'order'); } }
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const today = list.filter(o => new Date(o.created_at) >= start && o.status !== 'cancelled');
   const done = today.filter(o => o.ready_at);
@@ -460,7 +502,7 @@ async function paneOrders(silent) {
       <div class="card flat kpi"><span class="muted small">${t('avg_time')}</span><b class="num">${avg == null ? '–' : avg + ' ' + t('min_short')}</b></div></div>
     <div class="card" style="overflow-x:auto"><table><thead><tr><th>#</th><th>🕒</th><th>🚗</th><th>${t('items')}</th><th>${t('total')}</th><th></th></tr></thead><tbody>
     ${list.map(o => `<tr class="${freshIds.includes(o.id) ? 'fresh' : ''}"><td><b>${o.order_number}</b></td><td class="small num">${new Date(o.created_at).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })}</td>
-      <td class="small">${esc([o.car_make, o.car_color].filter(Boolean).join(' · '))} <span dir="ltr"><b>${esc(o.car_plate)}</b></span></td>
+      <td class="small">${(o.order_type || 'car') === 'table' ? '🍽 ' + LX('طاولة', 'Table') + ' <b>' + esc(o.table_label || '') + '</b>' : o.order_type === 'pickup' ? '🛍 ' + LX('استلام', 'Pickup') : o.order_type === 'counter' ? '🧾 ' + LX('كاونتر', 'Counter') : esc([o.car_make, o.car_color].filter(Boolean).join(' · ')) + ` <span dir="ltr"><b>${esc(o.car_plate || '')}</b></span>`}</td>
       <td class="small">${o.order_items.map(i => i.qty + '× ' + esc(App.L(i, 'name')) + App.optsText(i.options) + (i.note ? ' 📝' + esc(i.note) : '')).join('، ')}</td>
       <td class="num">${App.money(o.total, o.currency)}</td><td><span class="badge ${stBadge[o.status]}">${t(o.status === 'pending' ? 'col_new' : 'status_' + o.status)}</span>
       ${o.payment_status === 'refund_pending' ? `<span class="badge warn">${t('refund_pending')}</span>` : o.payment_method === 'cash' ? `<span class="badge ${o.payment_status === 'paid' ? 'ok' : 'warn'}">💵 ${t(o.payment_status === 'paid' ? 'paid' : 'unpaid')}</span>` : `<span class="badge ok">💳</span>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('no_orders')}</td></tr>`}
@@ -545,6 +587,9 @@ function paneSettings() {
     <label class="field"><span>${t('load_minutes')}</span><input name="per_order_load_minutes" type="number" min="0" max="30" value="${R.per_order_load_minutes}" dir="ltr"></label></div>
     <div class="grid2"><label class="field"><span>${t('currency')}</span><select name="currency">${['OMR', 'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'JOD', 'USD'].map(c => `<option ${c === R.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     <label class="field"><span>${t('payment_mode')}</span><select name="payment_mode" disabled><option value="test">${t('mode_test')}</option><option value="live">${t('mode_live')}</option></select></label></div>
+    ${SV.has('pos') ? `<div class="grid2"><label class="field"><span>${LX('نسبة الضريبة % (الأسعار شاملة الضريبة)', 'VAT % (prices include VAT)')}</span><input name="vat_rate" type="number" step="0.01" min="0" max="30" value="${Number(R.vat_rate || 0)}" dir="ltr"></label>
+    <label class="field"><span>${LX('الرقم الضريبي (يطلع بالإيصال)', 'VAT number (printed on receipts)')}</span><input name="vat_number" value="${esc(R.vat_number || '')}" dir="ltr"></label></div>
+    <label class="field"><span>${LX('سطر أسفل الإيصال', 'Receipt footer line')}</span><input name="receipt_footer" maxlength="200" value="${esc(R.receipt_footer || '')}"></label>` : ''}
     <label class="field"><span>${t('logo')}</span><input type="file" name="logo" accept="image/*"></label>
     ${R.logo_url ? `<img src="${esc(R.logo_url)}" style="width:72px;height:72px;border-radius:16px;object-fit:cover">` : ''}
     <label class="field"><span>${App.lang === 'ar' ? 'صورة الغلاف (تظهر فوق اسم المطعم بالمنيو، يفضّل بالعرض)' : 'Cover photo (shown above the name on the menu, landscape works best)'}</span><input type="file" name="cover" accept="image/*"></label>
@@ -561,6 +606,7 @@ function paneSettings() {
         preorder_enabled: f.preorder_enabled.checked, preorder_max_hours: +f.preorder_max_hours.value,
         kind_ar: f.kind_ar.value.trim() || null, kind_en: f.kind_en.value.trim() || null, open_time: f.open_time.value || null, close_time: f.close_time.value || null,
         location_url: (u => !u ? null : /^https?:\/\//i.test(u) ? u.replace(/^http:/i, 'https:') : 'https://' + u)(f.location_url.value.trim()), address_ar: f.address_ar.value.trim() || null, address_en: f.address_en.value.trim() || null };
+      if (f.vat_rate) { v.vat_rate = Math.min(Math.max(Number(f.vat_rate.value) || 0, 0), 30); v.vat_number = f.vat_number.value.trim() || null; v.receipt_footer = f.receipt_footer.value.trim() || null; }
       if (!v.accept_card && !v.accept_cash) throw new Error(t('need_one_method'));
       if (f.logo.files[0]) v.logo_url = await uploadImage(f.logo.files[0], 'logo');
       if (f.cover.files[0]) v.cover_url = await uploadImage(f.cover.files[0], 'cover'); else if (f.cover_remove?.checked) v.cover_url = null;

@@ -223,6 +223,11 @@ const t = k => App.t(k), esc = App.esc;
 const slug = new URLSearchParams(location.search).get('r') || location.pathname.split('/').filter(Boolean)[1];
 let R = null, cats = [], items = [], cart = {}, step = 'cart', pending = null, payMethod = null;
 let when = 'now', slotIso = '', coupon = null, draft = {};
+// ordering modes: car (drive-thru), pickup, table (from table QR), or view-only e-menu
+const QS = new URLSearchParams(location.search), TABLE_ID = QS.get('t');
+let SV = new Set(), TBL = null, mode = 'car';
+function canOrder() { return mode !== 'view'; }
+function orderModes() { const m = []; if (SV.has('drive_thru')) m.push('car'); if (SV.has('pickup')) m.push('pickup'); return m; }
 const CART_KEY = 'cart:' + slug, CAR_KEY = 'car-info';
 
 function loadCart() {
@@ -297,7 +302,16 @@ async function load() {
   if (!r) { $('root').innerHTML = `<div class="empty">${t('not_found')}</div>`; return; }
   R = r;
   if (r.is_suspended) { $('root').innerHTML = `<div class="empty">${t('suspended_msg')}</div>`; return; }
-  if (!r.subscription_until || new Date(r.subscription_until) < new Date()) { $('root').innerHTML = `<div class="empty">🍽<br>${esc(App.L(r, 'name'))}<br><span class="muted">${t('unavailable_now')}</span></div>`; return; }
+  const [sv, tb] = await Promise.all([
+    sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', r.id),
+    TABLE_ID ? sb.from('restaurant_tables').select('id,label,is_active').eq('id', TABLE_ID).eq('restaurant_id', r.id).maybeSingle() : Promise.resolve({ data: null })
+  ]);
+  SV = new Set((sv.data || []).filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service));
+  TBL = tb.data && tb.data.is_active ? tb.data : null;
+  if (TBL && SV.has('tables')) mode = 'table';
+  else if (orderModes().length) { if (!orderModes().includes(mode)) mode = orderModes()[0]; }
+  else if (SV.has('emenu') || SV.has('tables')) mode = 'view';
+  else { $('root').innerHTML = `<div class="empty">🍽<br>${esc(App.L(r, 'name'))}<br><span class="muted">${t('unavailable_now')}</span></div>`; return; }
   const [c, m] = await Promise.all([
     sb.from('categories').select('*').eq('restaurant_id', r.id).order('sort_order').order('created_at'),
     sb.from('menu_items').select('*').eq('restaurant_id', r.id).order('sort_order').order('created_at')
@@ -309,7 +323,7 @@ async function load() {
 function ctrlHTML(i) {
   const q = itemQty(i.id), key = lineKey(i.id, {});
   return !i.is_available ? ''
-    : !R.is_open ? ''
+    : !R.is_open || !canOrder() ? ''
     : hasOpts(i) ? `<button class="plus go ${q ? 'has' : ''}" data-pick="${i.id}" aria-label="${LL('اختر الإضافات', 'Customize')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>${q ? `<span class="gq">${q}</span>` : ''}</button>`
     : q ? `<span class="stepper"><button data-dec="${esc(key)}" aria-label="-">−</button><span>${q}</span><button data-inc="${esc(key)}" aria-label="+">+</button></span>`
     : `<button class="plus" data-add="${i.id}" aria-label="${t('add_to_cart')}">+</button>`;
@@ -355,6 +369,7 @@ function render() {
       ${(R.location_url || App.L(R, 'address')) ? `<a class="loc" href="${esc(R.location_url || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((R.name_en || R.name_ar) + ' ' + (R.address_en || R.address_ar)))}" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>${esc(App.L(R, 'address') || LL('الموقع', 'Location'))}</a>` : ''}
     </div>
     ${!R.is_open ? `<div class="closed">${t('closed_msg')}</div>` : ''}
+    ${mode === 'table' ? `<div class="lastorder" style="justify-content:center"><span>🍽 ${LL('أنت على طاولة', 'You are at table')} <b>${esc(TBL.label)}</b> · ${LL('اطلب وبيوصلك طلبك', 'order and we bring it to you')}</span></div>` : ''}
     ${last && Date.now() - last.at < 6 * 3600e3 ? `<a class="lastorder" href="/o/${last.id}?t=${last.token}"><span>${t('track_title')} #${last.n}</span><span>←</span></a>` : ''}
     ${groups.length > 1 ? `<nav class="cats">${groups.map((g, k) => { const im = g.list.find(i => i.image_url); return `<button class="chip ${(activeCat ? activeCat === g.c.id : !k) ? 'active' : ''}" data-cat="${g.c.id}"><span class="cthumb">${g.top ? '🔥' : im ? `<img src="${esc(im.image_url)}" alt="" loading="lazy">` : esc(App.L(g.c, 'name').trim().charAt(0))}</span><span class="clabel">${esc(App.L(g.c, 'name').replace(/^🔥\s*/, ''))}</span></button>`; }).join('')}</nav>` : ''}
     ${groups.map(g => `<section class="sec" id="cat-${g.c.id}" data-sec="${g.c.id}"><h2 class="sec-title"><span>${esc(App.L(g.c, 'name'))}</span><small>${g.list.length}</small></h2>${g.top ? `<div class="tops">${g.list.map(topCard).join('')}</div>` : `<div class="grid">${g.list.map(itemHTML).join('')}</div>`}</section>`).join('')}
@@ -404,7 +419,7 @@ $('btnShare').onclick = async () => {
 
 function renderBar() {
   const n = cartCount();
-  $('cartbar').classList.toggle('hidden', !n || !R.is_open);
+  $('cartbar').classList.toggle('hidden', !n || !R.is_open || !canOrder());
   $('cartCount').textContent = n; $('cartTotal').innerHTML = money(cartTotal());
 }
 
@@ -443,7 +458,7 @@ function getCar() { try { return JSON.parse(localStorage.getItem(CAR_KEY) || '{}
 
 function renderPicker(s) {
   const i = pickItem, opts = i.options || [], unit = Number(i.price) + extrasOf(i, pickOpts);
-  const canAdd = i.is_available && R.is_open;
+  const canAdd = i.is_available && R.is_open && canOrder();
   s.innerHTML = `
     <div class="pk-head">${i.image_url ? `<img class="pk-img" src="${esc(i.image_url)}" alt="">` : ''}<button class="pk-x" id="shClose" aria-label="close">✕</button></div>
     <div class="pk-body">
@@ -458,7 +473,7 @@ function renderPicker(s) {
       <textarea id="pNote" rows="2" maxlength="140" placeholder="${LL('مثال: بدون سكر، زيادة صوص…', 'e.g. no sugar, extra sauce…')}">${esc(pickNote)}</textarea></label>` : ''}
     ${canAdd ? `<div class="row spread pk-foot"><span class="qty"><button id="pqDec" aria-label="-">−</button><span>${pickQty}</span><button id="pqInc" aria-label="+">+</button></span>
       <button class="btn primary lg" id="pAdd" style="flex:1">${t('add_to_cart_btn')} · ${money(unit * pickQty)}</button></div>`
-      : `<div class="closed" style="margin-top:14px">${!i.is_available ? t('unavailable') : t('closed_msg')}</div>`}
+      : !canOrder() && i.is_available && R.is_open ? '' : `<div class="closed" style="margin-top:14px">${!i.is_available ? t('unavailable') : t('closed_msg')}</div>`}
     </div>`;
   $('shClose').onclick = closeSheet;
   const nt = $('pNote'); if (nt) nt.oninput = () => { pickNote = nt.value; };
@@ -487,7 +502,7 @@ function renderSheet() {
     saveDraft();
     const car = Object.assign({}, getCar(), draft);
     const sub = cartTotal(), disc = couponDiscount(sub);
-    const canSched = R.preorder_enabled !== false;
+    const canSched = R.preorder_enabled !== false && mode !== 'table';
     if (!canSched) when = 'now';
     const sl = canSched && when === 'later' ? slots() : [];
     if (when === 'later' && sl.length && !sl.includes(slotIso)) slotIso = sl[0];
@@ -502,24 +517,28 @@ function renderSheet() {
         <div class="line" style="border:0;font-size:1.1rem"><b>${t('total')}</b><b class="num">${money(sub - disc)}</b></div>
         ${couponBox}
         <button class="add-more" id="shAddMore" type="button"><span aria-hidden="true">＋</span> ${LL('أضف أصناف ثانية', 'Add more items')}</button></div>
-      ${canSched ? `<h3>⏰ ${t('pickup_time')}</h3>
+      ${canSched && mode !== 'table' ? `<h3>⏰ ${t('pickup_time')}</h3>
       <div class="paym choice2">
         <label class="${when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${when === 'now' ? 'checked' : ''}> ${t('asap')}</label>
         <label class="${when === 'later' ? 'on' : ''}"><input type="radio" name="when" value="later" ${when === 'later' ? 'checked' : ''}> ${t('schedule_later')}</label></div>
       ${when === 'later' ? `<select id="slot" style="margin-bottom:14px">${sl.map(x => `<option value="${x}" ${x === slotIso ? 'selected' : ''}>${esc(slotLabel(x))}</option>`).join('')}</select>` : ''}` : ''}
-      <h3>🚗 ${t('car_info')}</h3>
+      ${orderModes().length > 1 && mode !== 'table' ? `<h3>${LL('طريقة الاستلام', 'How do you want it?')}</h3>
+      <div class="paym choice2">
+        <label class="${mode === 'car' ? 'on' : ''}"><input type="radio" name="omode" value="car" ${mode === 'car' ? 'checked' : ''}> 🚗 ${LL('للسيارة', 'To my car')}</label>
+        <label class="${mode === 'pickup' ? 'on' : ''}"><input type="radio" name="omode" value="pickup" ${mode === 'pickup' ? 'checked' : ''}> 🛍 ${LL('استلام من المحل', 'Pick up inside')}</label></div>` : ''}
+      ${mode === 'table' ? `<div class="eta" style="margin:6px 0 14px"><span>🍽 ${LL('طلبك على طاولة', 'Your table')}</span><span><b style="font-size:1.3rem">${esc(TBL.label)}</b></span></div>` : mode === 'car' ? `<h3>🚗 ${t('car_info')}</h3>` : `<h3>🛍 ${LL('بياناتك للاستلام', 'Your details for pickup')}</h3>`}
       <form id="carForm" class="stack">
-        <div class="grid2">
+        ${mode === 'car' ? `<div class="grid2">
           <label class="field"><span>${t('car_make')}</span><input name="car_make" value="${esc(car.car_make || '')}" placeholder="Toyota Camry"></label>
           <label class="field"><span>${t('car_color')}</span><input name="car_color" value="${esc(car.car_color || '')}"></label>
         </div>
         <div class="grid2">
           <label class="field"><span>${t('car_plate')} *</span><input name="car_plate" required value="${esc(car.car_plate || '')}" dir="ltr"></label>
           <label class="field"><span>${t('parking_spot')}</span><input name="parking_spot" dir="ltr" value="${esc(car.parking_spot || '')}"></label>
-        </div>
+        </div>` : ''}
         <div class="grid2">
           <label class="field"><span>${t('your_name')}</span><input name="name" value="${esc(car.name || '')}" autocomplete="name"></label>
-          <label class="field"><span>${t('your_phone')} *</span><input name="phone" type="tel" required minlength="7" pattern="[+0-9 ]{7,20}" value="${esc(car.phone || '')}" dir="ltr" autocomplete="tel" placeholder="9xxxxxxx"></label>
+          <label class="field"><span>${mode === 'table' ? LL('رقم الهاتف (اختياري)', 'Phone (optional)') : t('your_phone') + ' *'}</span><input name="phone" type="tel" ${mode === 'table' ? '' : 'required minlength="7"'} pattern="[+0-9 ]{7,20}" value="${esc(car.phone || '')}" dir="ltr" autocomplete="tel" placeholder="9xxxxxxx"></label>
         </div>
         <label class="field"><span>${t('notes')}</span><textarea name="notes" rows="2">${esc(car.notes || '')}</textarea></label>
         <p class="small muted" style="text-align:center;margin:0">${t('agree_note')} <a href="/terms" target="_blank">${t('terms')}</a> ${t('and')} <a href="/privacy" target="_blank">${t('privacy')}</a></p>
@@ -529,6 +548,7 @@ function renderSheet() {
     $('shBackMenu').onclick = backToMenu; $('shAddMore').onclick = backToMenu;
     $('carForm').onsubmit = placeOrder;
     s.querySelectorAll('input[name=when]').forEach(r => r.onchange = () => { saveDraft(); when = r.value; renderSheet(); });
+    s.querySelectorAll('input[name=omode]').forEach(r => r.onchange = () => { saveDraft(); mode = r.value; renderSheet(); });
     if ($('slot')) $('slot').onchange = e => { slotIso = e.target.value; };
     if ($('cpRemove')) $('cpRemove').onclick = () => { saveDraft(); coupon = null; renderSheet(); };
     if ($('cpApply')) { $('cpApply').onclick = applyCoupon; $('cpCode').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }; }
@@ -566,12 +586,13 @@ function renderSheet() {
 async function placeOrder(e) {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
-  if (!f.car_plate.trim()) { App.toast(t('plate_required'), 'bad'); return; }
-  if (f.phone.replace(/\D/g, '').length < 7) { App.toast(t('phone_required'), 'bad'); return; }
-  try { localStorage.setItem(CAR_KEY, JSON.stringify({ car_make: f.car_make, car_color: f.car_color, car_plate: f.car_plate, name: f.name, phone: f.phone })); } catch (er) {}
+  if (mode === 'car' && !(f.car_plate || '').trim()) { App.toast(t('plate_required'), 'bad'); return; }
+  if (mode !== 'table' && (f.phone || '').replace(/\D/g, '').length < 7) { App.toast(t('phone_required'), 'bad'); return; }
+  try { const prev = getCar(); localStorage.setItem(CAR_KEY, JSON.stringify(Object.assign(prev, mode === 'car' ? { car_make: f.car_make, car_color: f.car_color, car_plate: f.car_plate } : {}, { name: f.name, phone: f.phone || prev.phone }))); } catch (er) {}
   draft = f;
   const cust = Object.assign({}, f);
-  delete cust.when;
+  delete cust.when; delete cust.omode;
+  cust.type = mode; if (mode === 'table') cust.table_id = TBL.id;
   if (coupon) cust.coupon = coupon.code;
   if (when === 'later') { cust.scheduled_for = ($('slot') && $('slot').value) || slotIso; if (!cust.scheduled_for) { App.toast(t('bad_schedule'), 'bad'); return; } }
   $('btnPlace').disabled = true;
@@ -582,7 +603,7 @@ async function placeOrder(e) {
   if (error) {
     const ce = couponErr(error);
     if (ce) { coupon = null; App.toast(ce, 'bad'); renderSheet(); return; }
-    if (/SUBSCRIPTION_INACTIVE/.test(error.message)) { closeSheet(); App.toast(t('unavailable_now'), 'bad'); load(); return; }
+    if (/SUBSCRIPTION_INACTIVE|SERVICE_INACTIVE/.test(error.message)) { closeSheet(); App.toast(t('unavailable_now'), 'bad'); load(); return; }
     if (/BAD_SCHEDULE|PREORDER_DISABLED/.test(error.message)) { App.toast(t('bad_schedule'), 'bad'); slotIso = ''; renderSheet(); return; }
     App.toast(App.errMsg(error), 'bad'); if (/UNAVAILABLE|NOT_FOUND|CLOSED|SUSPENDED|OPTION/.test(error.message)) load(); return;
   }
