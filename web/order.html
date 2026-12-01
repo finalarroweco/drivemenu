@@ -142,7 +142,7 @@ function render() {
       ${o.items.map(i => `<div class="line"><span>${i.qty}× ${esc(App.L(i, 'name'))}<span class="small muted">${App.optsText(i.options)}</span></span><span class="num">${App.money(i.line_total, o.currency)}</span></div>`).join('')}
       ${Number(o.discount) ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${App.money(o.subtotal, o.currency)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}${o.coupon_code ? ' · ' + esc(o.coupon_code) : ''}</span><span class="num">−${App.money(o.discount, o.currency)}</span></div>` : ''}
       <div class="line" style="border:0"><b>${t('total')}</b><b class="num">${App.money(o.total, o.currency)}</b></div>
-      ${o.payment_method === 'cash' && o.payment_status !== 'paid' ? `<div class="small" style="color:var(--warn)">💵 ${t('pay_cash_note')}</div>` : ''}
+      ${o.payment_method === 'cash' && o.payment_status !== 'paid' ? `<div class="small" style="color:var(--warn)">💵 ${isCar ? t('pay_cash_note') : o.order_type === 'table' ? LX('بتدفع كاش للموظف أو على الكاونتر.', 'Pay cash to the staff or at the counter.') : LX('بتدفع كاش لما تستلم طلبك من الكاونتر.', 'Pay cash when you pick up at the counter.')}</div>` : ''}
       ${o.card_last4 ? `<div class="small muted">${t('paid_card')} •••• ${esc(o.card_last4)}${o.payment_mode === 'test' ? ' (TEST)' : ''}</div>` : ''}
     </div>
     <p class="small muted" style="text-align:center;margin-top:16px">${t('save_link')}</p>

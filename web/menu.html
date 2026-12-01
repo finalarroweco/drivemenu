@@ -226,6 +226,7 @@ let when = 'now', slotIso = '', coupon = null, draft = {};
 // ordering modes: car (drive-thru), pickup, table (from table QR), or view-only e-menu
 const QS = new URLSearchParams(location.search), TABLE_ID = QS.get('t');
 let SV = new Set(), TBL = null, mode = 'car';
+function cashNote(m) { return m === 'table' ? LL('بتدفع كاش للموظف أو على الكاونتر.', 'Pay cash to the staff or at the counter.') : m === 'pickup' ? LL('بتدفع كاش لما تستلم طلبك من الكاونتر.', 'Pay cash when you pick up at the counter.') : t('pay_cash_note'); }
 function canOrder() { return mode !== 'view'; }
 function orderModes() { const m = []; if (SV.has('drive_thru')) m.push('car'); if (SV.has('pickup')) m.push('pickup'); return m; }
 const CART_KEY = 'cart:' + slug, CAR_KEY = 'car-info';
@@ -563,7 +564,7 @@ function renderSheet() {
       <div class="row spread"><h2 style="margin:0">${t('pay_method')}</h2>${step === 'pay' ? `<button class="btn ghost sm" id="shBack">${t('back')}</button>` : ''}</div>
       ${etaBox()}
       ${methodPicker}
-      <p class="small" style="background:var(--ok-soft);color:var(--ok);padding:10px 12px;border-radius:10px">💵 ${t('pay_cash_note')}</p>
+      <p class="small" style="background:var(--ok-soft);color:var(--ok);padding:10px 12px;border-radius:10px">💵 ${cashNote(mode)}</p>
       <button class="btn primary lg block" id="btnCash" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? t('processing') : t('confirm_order') + ' · ' + money(pending.total)}</button>`;
       if ($('shBack')) $('shBack').onclick = () => { step = 'cart'; renderSheet(); };
       document.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { payMethod = r.value; renderSheet(); });
