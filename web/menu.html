@@ -440,7 +440,7 @@ function addLine(id, opts, qty, note) {
 let pickItem = null, pickOpts = {}, pickQty = 1, pickNote = '';
 function openPicker(id) {
   pickItem = items.find(i => i.id === id); if (!pickItem) return; pickOpts = {}; pickQty = 1; pickNote = '';
-  for (const g of pickItem.options || []) if (g.required && g.type !== 'multi' && g.choices && g.choices[0]) pickOpts[g.id] = [g.choices[0].id];
+  for (const g of pickItem.options || []) if (g.required && g.type !== 'multi' && g.type !== 'pieces' && g.choices && g.choices[0]) pickOpts[g.id] = [g.choices[0].id];
   step = 'item'; openSheet();
 }
 function refresh() { if (!$('sheetBg').classList.contains('hidden') && step !== 'item') renderSheet(); const y = scrollY; render(); scrollTo(0, y); }
