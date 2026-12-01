@@ -250,6 +250,17 @@ function optsLabel(item, opts) {
   return names.join(App.lang === 'ar' ? '، ' : ', ');
 }
 // "pieces" groups: pick how many of each choice; the total must match the pieces of the chosen size (choice.pieces in group g.count_from)
+// per-choice cap that depends on the chosen size: choice.limits = { "<size choice id>": max }
+function pieceLimit(item, g, ch, opts) {
+  if (!ch || !ch.limits) return Infinity;
+  const sg = (item.options || []).find(x => x.id === g.count_from), sel = sg && ((opts || {})[sg.id] || [])[0];
+  return sel != null && ch.limits[sel] != null ? Number(ch.limits[sel]) : Infinity;
+}
+function trimPieces(item, g, opts) {
+  const need = piecesNeeded(item, g, opts), out = [], cnt = {};
+  for (const id of opts[g.id] || []) { const ch = (g.choices || []).find(x => x.id === id); cnt[id] = (cnt[id] || 0) + 1; if (out.length < need && cnt[id] <= pieceLimit(item, g, ch, opts)) out.push(id); }
+  opts[g.id] = out;
+}
 function piecesNeeded(item, g, opts) {
   const sg = (item.options || []).find(x => x.id === g.count_from);
   const sel = sg && ((opts || {})[sg.id] || [])[0];
@@ -456,8 +467,8 @@ function piecesHTML(i, g) {
   const need = piecesNeeded(i, g, pickOpts), cur = pickOpts[g.id] || [], n = cur.length;
   const cnt = id => cur.filter(x => x === id).length;
   return `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${n === need && need ? 'ok' : 'brand'}">${need ? LL('اخترت', 'Picked') + ` ${n} / ${need}` : LL('اختر العدد أولاً', 'Choose the size first')}</span></div>
-    ${(g.choices || []).map(c => `<div class="optc ${cnt(c.id) ? 'on' : ''}" style="cursor:default"><span class="grow">${esc(App.L(c, 'name'))}</span>
-      <span class="qty"><button type="button" data-pd="${esc(g.id)}" data-c="${esc(c.id)}" ${cnt(c.id) ? '' : 'disabled'} aria-label="-">−</button><span>${cnt(c.id)}</span><button type="button" data-pi="${esc(g.id)}" data-c="${esc(c.id)}" ${need && n < need ? '' : 'disabled'} aria-label="+">+</button></span></div>`).join('')}</div>`;
+    ${(g.choices || []).map(c => { const lim = pieceLimit(i, g, c, pickOpts); return `<div class="optc ${cnt(c.id) ? 'on' : ''}" style="cursor:default"><span class="grow">${esc(App.L(c, 'name'))}${lim !== Infinity ? ` <span class="small muted">(${LL('حد أقصى', 'max')} ${lim})</span>` : ''}</span>
+      <span class="qty"><button type="button" data-pd="${esc(g.id)}" data-c="${esc(c.id)}" ${cnt(c.id) ? '' : 'disabled'} aria-label="-">−</button><span>${cnt(c.id)}</span><button type="button" data-pi="${esc(g.id)}" data-c="${esc(c.id)}" ${need && n < need && cnt(c.id) < lim ? '' : 'disabled'} aria-label="+">+</button></span></div>`; }).join('')}</div>`;
 }
 function renderPicker(s) {
   const i = pickItem, opts = i.options || [], unit = Number(i.price) + extrasOf(i, pickOpts);
@@ -484,10 +495,10 @@ function renderPicker(s) {
     const g = opts.find(x => x.id === inp.dataset.g), cur = new Set(pickOpts[g.id] || []);
     if (g.type === 'multi') { inp.checked ? cur.add(inp.dataset.c) : cur.delete(inp.dataset.c); pickOpts[g.id] = [...cur]; }
     else pickOpts[g.id] = [inp.dataset.c];
-    opts.filter(x => x.type === 'pieces' && x.count_from === g.id).forEach(pg => { const need = piecesNeeded(i, pg, pickOpts); pickOpts[pg.id] = (pickOpts[pg.id] || []).slice(0, need); });
+    opts.filter(x => x.type === 'pieces' && x.count_from === g.id).forEach(pg => trimPieces(i, pg, pickOpts));
     const y = s.scrollTop; renderPicker(s); s.scrollTop = y;
   });
-  s.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { const g = opts.find(x => x.id === b.dataset.pi); const cur = pickOpts[g.id] || []; if (cur.length < piecesNeeded(i, g, pickOpts)) pickOpts[g.id] = cur.concat(b.dataset.c); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; });
+  s.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { const g = opts.find(x => x.id === b.dataset.pi); const cur = pickOpts[g.id] || [], ch = (g.choices || []).find(x => x.id === b.dataset.c); if (cur.length < piecesNeeded(i, g, pickOpts) && cur.filter(x => x === b.dataset.c).length < pieceLimit(i, g, ch, pickOpts)) pickOpts[g.id] = cur.concat(b.dataset.c); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; });
   s.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { const g = opts.find(x => x.id === b.dataset.pd); const cur = [...(pickOpts[g.id] || [])]; const k = cur.lastIndexOf(b.dataset.c); if (k >= 0) cur.splice(k, 1); pickOpts[g.id] = cur; const y = s.scrollTop; renderPicker(s); s.scrollTop = y; });
   if (!canAdd) return;
   $('pqDec').onclick = () => { pickQty = Math.max(1, pickQty - 1); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; };
