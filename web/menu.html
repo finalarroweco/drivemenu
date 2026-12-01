@@ -516,7 +516,7 @@ function renderSheet() {
         <div class="row"><span class="qty"><button data-dec="${esc(l.key)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.key)}">+</button></span><b class="num" style="min-width:80px;text-align:end">${money(l.unit * l.qty)}</b></div></div>`).join('')}
         ${disc ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(sub)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}</span><span class="num">−${money(disc)}</span></div>` : ''}
         <div class="line" style="border:0;font-size:1.1rem"><b>${t('total')}</b><b class="num">${money(sub - disc)}</b></div>
-        ${couponBox}
+        ${mode === 'table' ? '' : couponBox}
         <button class="add-more" id="shAddMore" type="button"><span aria-hidden="true">＋</span> ${LL('أضف أصناف ثانية', 'Add more items')}</button></div>
       ${canSched && mode !== 'table' ? `<h3>⏰ ${t('pickup_time')}</h3>
       <div class="paym choice2">
@@ -543,7 +543,8 @@ function renderSheet() {
         </div>
         <label class="field"><span>${t('notes')}</span><textarea name="notes" rows="2">${esc(car.notes || '')}</textarea></label>
         <p class="small muted" style="text-align:center;margin:0">${t('agree_note')} <a href="/terms" target="_blank">${t('terms')}</a> ${t('and')} <a href="/privacy" target="_blank">${t('privacy')}</a></p>
-        <button class="btn primary lg block" type="submit" id="btnPlace">${when === 'later' ? '⏰ ' + t('schedule_order') : t('checkout')} · ${money(sub - disc)}</button>
+        ${mode === 'table' ? `<p class="small" style="background:var(--info-soft);color:var(--info);padding:10px 12px;border-radius:10px;margin:0">🍽 ${LL('طلبك بيروح للمطبخ مباشرة، والحساب لما تخلص.', 'Your order goes straight to the kitchen; you pay when you finish.')}</p>` : ''}
+        <button class="btn primary lg block" type="submit" id="btnPlace">${mode === 'table' ? '🍽 ' + LL('أرسل الطلب', 'Send order') : when === 'later' ? '⏰ ' + t('schedule_order') : t('checkout')} · ${money(sub - disc)}</button>
       </form>`;
     const backToMenu = () => { saveDraft(); closeSheet(); };
     $('shBackMenu').onclick = backToMenu; $('shAddMore').onclick = backToMenu;
@@ -608,7 +609,9 @@ async function placeOrder(e) {
     if (/BAD_SCHEDULE|PREORDER_DISABLED/.test(error.message)) { App.toast(t('bad_schedule'), 'bad'); slotIso = ''; renderSheet(); return; }
     App.toast(App.errMsg(error), 'bad'); if (/UNAVAILABLE|NOT_FOUND|CLOSED|SUSPENDED|OPTION/.test(error.message)) load(); return;
   }
-  pending = data; step = 'pay'; renderSheet();
+  pending = data;
+  if (data.check) { done(); return; }
+  step = 'pay'; renderSheet();
 }
 
 function etaBox() {

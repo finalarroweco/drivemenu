@@ -52,6 +52,7 @@
   <select id="rSel" class="hidden" style="width:auto"></select>
   <div class="grow"></div>
   <div class="stats"><div><span data-i18n="today_orders"></span><b id="stOrders" class="num">–</b></div><div><span data-i18n="today_sales"></span><b id="stSales" class="num">–</b></div></div>
+  <a class="btn sm" id="btnTables" href="/pos?view=tables">🍽 <span data-i18n="tab_tables"></span></a>
   <span id="live" class="badge">●</span>
   <button class="btn sm hidden" id="btnInstall">📲 <span data-i18n="install_app"></span></button>
   <button class="btn sm" id="btnSound">🔔 <span data-i18n="sound_on"></span></button>
@@ -68,6 +69,7 @@
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script>
@@ -101,13 +103,13 @@ async function init() {
     $('rSel').onchange = () => { localStorage.setItem('cashier-r', $('rSel').value); location.search = '?r=' + $('rSel').value; };
   }
   localStorage.setItem('cashier-r', R.id);
-  $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name');
+  $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name'); $('btnTables').href = '/pos?view=tables&r=' + R.id;
   await fetchOrders(); subscribe();
   setInterval(render, 20000); setInterval(fetchOrders, 30000);
 }
 
 async function fetchOrders() {
-  const { data, error } = await sb.from('orders').select('*, order_items(name_ar,name_en,qty,options,note)')
+  const { data, error } = await sb.from('orders').select('*, order_items(name_ar,name_en,qty,options,note,round,sent_at,served_at,voided)')
     .eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready']).order('created_at');
   if (error) { App.toast(App.errMsg(error), 'bad'); return; }
   const fresh = data.filter(o => o.status === 'pending' && !seen.has(o.id));
@@ -175,7 +177,7 @@ function card(o) {
       <span class="stepper"><button data-adj="${o.id}" data-d="-5">−</button><span class="num">${m} ${t('min_short')}</span><button data-adj="${o.id}" data-d="5">+</button></span>
       ${adj[o.id] != null ? `<button class="btn sm" data-act="set_time" data-id="${o.id}">${t('save')}</button>` : ''}</div>
     <div class="actions"><button class="btn ok" data-act="ready" data-id="${o.id}">🔔 ${t('mark_ready')}</button></div>`;
-  else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${(o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
+  else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${o.check_open ? '🍽 ' + LX('تم التقديم', 'Served') : (o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
   return `<article class="oc ${cls} ${o.arrived_at ? 'here' : ''} ${far ? 'later' : ''}">
     <div class="row spread"><span class="onum">#${o.order_number}</span><span class="small muted">${App.timeAgo(o.created_at)}</span></div>
     ${o.scheduled_for && !['ready'].includes(o.status) ? `<div class="sched ${far ? '' : 'due'}"><span>⏰ ${t('pickup_at')} ${esc(whenLabel(o.scheduled_for))}</span>${far ? `<span class="small">${t('in_time').replace('{d}', dur(left))}</span>` : ''}</div>` : ''}
@@ -184,7 +186,8 @@ function card(o) {
       ${srcLine(o)}
       ${o.customer_name || o.customer_phone ? `<div class="small muted" style="margin-top:6px">${esc(o.customer_name || '')} ${o.customer_phone ? `· <a href="tel:${esc(o.customer_phone)}" dir="ltr">${esc(o.customer_phone)}</a>` : ''}</div>` : ''}
     </div>
-    <div class="its">${o.order_items.map(i => `<div><b>${i.qty}×</b> ${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="small" style="color:var(--brand);padding-inline-start:28px">${i.options.map(x => esc(App.L(x, 'name'))).join(' · ')}</div>` : ''}${i.note ? `<div class="small" style="padding-inline-start:28px;font-weight:700;color:#B45309">📝 ${esc(i.note)}</div>` : ''}</div>`).join('')}</div>
+    ${o.check_open ? `<div class="small" style="margin-top:6px;color:var(--info);font-weight:700">🧾 ${LX('فاتورة مفتوحة · طلبات جديدة', 'Open bill · new items')}</div>` : ''}
+    <div class="its">${o.order_items.filter(i => !i.voided && (!o.check_open || (i.sent_at && !i.served_at))).map(i => `<div><b>${i.qty}×</b> ${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="small" style="color:var(--brand);padding-inline-start:28px">${i.options.map(x => esc(App.L(x, 'name'))).join(' · ')}</div>` : ''}${i.note ? `<div class="small" style="padding-inline-start:28px;font-weight:700;color:#B45309">📝 ${esc(i.note)}</div>` : ''}</div>`).join('')}</div>
     ${o.notes ? `<div class="small" style="background:var(--warn-soft);padding:6px 10px;border-radius:8px">📝 ${esc(o.notes)}</div>` : ''}
     <div class="row spread" style="margin-top:8px">${o.payment_method === 'cash' && o.payment_status !== 'paid' ? `<span class="badge warn" style="font-size:.9rem">💵 ${t('collect')} ${App.money(o.total, o.currency)}</span>` : `<span class="badge ok">💳 ${t('paid')} ${App.money(o.total, o.currency)}</span>`}${etaTxt}</div>
     ${o.coupon_code ? `<div class="small" style="color:var(--ok);margin-top:4px">🏷 ${esc(o.coupon_code)} · −${App.money(o.discount, o.currency)}</div>` : ''}

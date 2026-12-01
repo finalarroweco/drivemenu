@@ -110,6 +110,7 @@ function render() {
   const left = App.minutesLeft(o.estimated_ready_at, offset);
   let hero;
   if (o.status === 'ready') hero = `<div class="hero ready pulse"><div style="font-size:3rem">✅</div><div class="st">${t('status_ready')}</div><p style="margin:6px 0 0">${t('ready_msg')}</p></div>`;
+  else if (o.status === 'open') hero = `<div class="hero"><div style="font-size:3rem">🍽</div><div class="st">${App.lang === 'ar' ? 'بالعافية! الفاتورة مفتوحة' : 'Enjoy! Your bill is open'}</div><p style="margin:6px 0 0;opacity:.85">${App.lang === 'ar' ? 'تقدر تطلب كمان، والحساب لما تخلص.' : 'Order more anytime; pay when you finish.'}</p></div>`;
   else if (o.status === 'cancelled') hero = `<div class="hero cancelled"><div class="st">${t('status_cancelled')}</div></div>`;
   else if (o.status === 'completed') hero = `<div class="hero"><div style="font-size:3rem">🙏</div><div class="st">${t('status_completed')}</div></div>`;
   else if (o.status === 'awaiting_payment') hero = o.payment_provider === 'thawani'
@@ -123,7 +124,7 @@ function render() {
   const showHere = isCar && ['pending', 'preparing', 'ready'].includes(o.status);
   $('root').innerHTML = `
     <div class="row spread" style="margin-top:14px"><div><div class="small muted">${esc(App.L(r, 'name'))}</div><h1 style="margin:0">${t('order_no')}${o.order_number}</h1></div>
-      ${o.payment_status === 'paid' ? `<span class="badge ok">${o.payment_method === 'cash' ? '💵' : '💳'} ${t('paid')}</span>` : o.payment_status === 'refund_pending' ? `<span class="badge warn">${t('refund_pending')}</span>` : o.payment_method === 'cash' ? `<span class="badge warn">💵 ${t('cash_on_pickup')}</span>` : ''}</div>
+      ${o.payment_status === 'paid' ? `<span class="badge ok">${o.payment_method === 'cash' ? '💵' : '💳'} ${t('paid')}</span>` : o.payment_status === 'refund_pending' ? `<span class="badge warn">${t('refund_pending')}</span>` : o.check_open ? `<span class="badge info">🧾 ${LX('الحساب بالآخر', 'Pay at the end')}</span>` : o.payment_method === 'cash' ? `<span class="badge warn">💵 ${t('cash_on_pickup')}</span>` : ''}</div>
     ${hero}
     ${['pending', 'preparing'].includes(o.status) && 'Notification' in window && Notification.permission !== 'denied'
       ? `<button class="btn block" id="btnNotify" style="margin-top:12px" ${Notification.permission === 'granted' ? 'disabled' : ''}>${t(Notification.permission === 'granted' ? 'notify_on' : 'notify_me')}</button>` : ''}
@@ -142,10 +143,11 @@ function render() {
       ${o.items.map(i => `<div class="line"><span>${i.qty}× ${esc(App.L(i, 'name'))}<span class="small muted">${App.optsText(i.options)}</span></span><span class="num">${App.money(i.line_total, o.currency)}</span></div>`).join('')}
       ${Number(o.discount) ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${App.money(o.subtotal, o.currency)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}${o.coupon_code ? ' · ' + esc(o.coupon_code) : ''}</span><span class="num">−${App.money(o.discount, o.currency)}</span></div>` : ''}
       <div class="line" style="border:0"><b>${t('total')}</b><b class="num">${App.money(o.total, o.currency)}</b></div>
-      ${o.payment_method === 'cash' && o.payment_status !== 'paid' ? `<div class="small" style="color:var(--warn)">💵 ${isCar ? t('pay_cash_note') : o.order_type === 'table' ? LX('بتدفع كاش للموظف أو على الكاونتر.', 'Pay cash to the staff or at the counter.') : LX('بتدفع كاش لما تستلم طلبك من الكاونتر.', 'Pay cash when you pick up at the counter.')}</div>` : ''}
+      ${o.payment_method === 'cash' && o.payment_status !== 'paid' && !o.check_open ? `<div class="small" style="color:var(--warn)">💵 ${isCar ? t('pay_cash_note') : o.order_type === 'table' ? LX('بتدفع كاش للموظف أو على الكاونتر.', 'Pay cash to the staff or at the counter.') : LX('بتدفع كاش لما تستلم طلبك من الكاونتر.', 'Pay cash when you pick up at the counter.')}</div>` : ''}
       ${o.card_last4 ? `<div class="small muted">${t('paid_card')} •••• ${esc(o.card_last4)}${o.payment_mode === 'test' ? ' (TEST)' : ''}</div>` : ''}
     </div>
     <p class="small muted" style="text-align:center;margin-top:16px">${t('save_link')}</p>
+    ${o.check_open && o.table_id ? `<a class="btn primary block lg" href="/r/${esc(r.slug)}?t=${esc(o.table_id)}">＋ ${LX('اطلب كمان على نفس الطاولة', 'Order more for this table')}</a>` : ''}
     ${['completed', 'cancelled'].includes(o.status) ? `<a class="btn block lg" href="/r/${esc(r.slug)}">${t('new_order')}</a>` : ''}`;
   if ($('btnRetryPay')) $('btnRetryPay').onclick = async () => {
     $('btnRetryPay').disabled = true;
