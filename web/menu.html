@@ -186,6 +186,10 @@
   [dir="ltr"] .plus.go svg { transform: scaleX(-1); }
   .plus.go.has { background: var(--brand); }
   .gq { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .68rem; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; }
+  .cart-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: -18px; background: var(--bg); padding: 4px 0 10px; z-index: 2; }
+  .cart-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px 0 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+  [dir=rtl] .cart-back svg { transform: scaleX(-1); }
+  .add-more { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 12px; border: 2px dashed var(--brand, #E2552B); border-radius: 14px; background: transparent; color: var(--brand, #E2552B); font: inherit; font-weight: 700; cursor: pointer; }
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
@@ -491,12 +495,13 @@ function renderSheet() {
       ? `<div class="coupon-on"><span>🏷 ${esc(coupon.code)} · −${money(disc)}${sub < Number(coupon.min_order || 0) ? ` <span class="small" style="color:var(--warn)">(${t('coupon_min').replace('{v}', money(coupon.min_order))})</span>` : ''}</span><button class="btn ghost sm" type="button" id="cpRemove">${t('remove')}</button></div>`
       : `<div class="coupon-row"><input id="cpCode" placeholder="${t('coupon_ph')}" dir="ltr" maxlength="20" autocomplete="off"><button class="btn" type="button" id="cpApply">${t('apply')}</button></div>`;
     s.innerHTML = `
-      <div class="row spread"><h2 style="margin:0">${t('cart')}</h2><button class="btn ghost sm" id="shClose">✕</button></div>
+      <div class="cart-head"><button class="cart-back" id="shBackMenu" type="button" aria-label="${LL('رجوع للمنيو', 'Back to menu')}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>${LL('المنيو', 'Menu')}</span></button><h2 style="margin:0">${t('cart')}</h2><span style="width:88px"></span></div>
       <div style="margin:10px 0 16px">${lines.map(l => `<div class="line"><div><b>${esc(App.L(l.item, 'name'))}</b>${optsLabel(l.item, l.opts) ? `<div class="small">${esc(optsLabel(l.item, l.opts))}</div>` : ''}${l.note ? `<div class="small muted">📝 ${esc(l.note)}</div>` : ''}<div class="small muted num">${money(l.unit)}</div></div>
         <div class="row"><span class="qty"><button data-dec="${esc(l.key)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.key)}">+</button></span><b class="num" style="min-width:80px;text-align:end">${money(l.unit * l.qty)}</b></div></div>`).join('')}
         ${disc ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(sub)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}</span><span class="num">−${money(disc)}</span></div>` : ''}
         <div class="line" style="border:0;font-size:1.1rem"><b>${t('total')}</b><b class="num">${money(sub - disc)}</b></div>
-        ${couponBox}</div>
+        ${couponBox}
+        <button class="add-more" id="shAddMore" type="button"><span aria-hidden="true">＋</span> ${LL('أضف أصناف ثانية', 'Add more items')}</button></div>
       ${canSched ? `<h3>⏰ ${t('pickup_time')}</h3>
       <div class="paym choice2">
         <label class="${when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${when === 'now' ? 'checked' : ''}> ${t('asap')}</label>
@@ -520,7 +525,8 @@ function renderSheet() {
         <p class="small muted" style="text-align:center;margin:0">${t('agree_note')} <a href="/terms" target="_blank">${t('terms')}</a> ${t('and')} <a href="/privacy" target="_blank">${t('privacy')}</a></p>
         <button class="btn primary lg block" type="submit" id="btnPlace">${when === 'later' ? '⏰ ' + t('schedule_order') : t('checkout')} · ${money(sub - disc)}</button>
       </form>`;
-    $('shClose').onclick = closeSheet;
+    const backToMenu = () => { saveDraft(); closeSheet(); };
+    $('shBackMenu').onclick = backToMenu; $('shAddMore').onclick = backToMenu;
     $('carForm').onsubmit = placeOrder;
     s.querySelectorAll('input[name=when]').forEach(r => r.onchange = () => { saveDraft(); when = r.value; renderSheet(); });
     if ($('slot')) $('slot').onchange = e => { slotIso = e.target.value; };
