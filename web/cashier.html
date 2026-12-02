@@ -20,6 +20,7 @@
   .oc.ready { border-inline-start-color: var(--ok); }
   .oc.here { box-shadow: 0 0 0 3px var(--info), var(--shadow); }
   @keyframes flash { 50% { background: var(--brand-soft); } }
+  @keyframes ringpulse { 50% { filter: brightness(1.2); } }
   .onum { font-size: 1.6rem; font-weight: 700; line-height: 1; }
   .car { background: #F6F2EC; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
   .plate { display: inline-block; border: 2px solid var(--ink); border-radius: 7px; padding: 1px 10px; font-weight: 700; font-size: 1.15rem; letter-spacing: .05em; background: #fff; }
@@ -60,6 +61,8 @@
   <button class="langsw" data-lang-toggle aria-label="Language"></button>
 </div></header>
 
+<div id="ringBar" class="hidden" style="position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;animation:ringpulse 1s ease-in-out infinite">
+  <span>🔔 <b></b></span><button class="btn sm" id="btnQuiet" style="background:#fff;color:var(--brand);border:0"></button></div>
 <main class="board">
   <section class="col"><div class="col-h"><span data-i18n="col_new"></span><span class="cnt" id="cNew">0</span></div><div id="lNew"></div></section>
   <section class="col"><div class="col-h"><span data-i18n="col_preparing"></span><span class="cnt" id="cPrep">0</span></div><div id="lPrep"></div></section>
@@ -77,6 +80,17 @@
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let R = null, orders = [], adj = {}, seen = new Set(), soundOn = false, audioCtx = null, channel = null, firstLoad = true;
 
+// keep ringing while any new order is waiting to be accepted (orders scheduled for later don't ring)
+let quietUntil = 0;
+function waiting() { return orders.filter(o => o.status === 'pending' && !(o.scheduled_for && (App.minutesLeft(o.estimated_ready_at) ?? 0) > 30)); }
+function ring() {
+  const w = waiting(), bar = document.getElementById('ringBar');
+  if (bar) bar.classList.toggle('hidden', !w.length);
+  if (!w.length) { quietUntil = 0; return; }
+  if (bar) bar.querySelector('b').textContent = (App.lang === 'ar' ? 'طلب جديد بانتظار القبول' : 'New order waiting to be accepted') + ' · #' + w.map(o => o.order_number).join(', #') + (soundOn ? '' : (App.lang === 'ar' ? ' · اكبس 🔔 لتشغيل الصوت' : ' · tap 🔔 to turn sound on'));
+  if (Date.now() < quietUntil) return;
+  beep(); if (navigator.vibrate) navigator.vibrate(300);
+}
 function beep() {
   if (!soundOn || !audioCtx) return;
   [0, .18, .36].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'triangle'; o.frequency.value = d === .18 ? 1175 : 880;
@@ -90,6 +104,8 @@ $('btnSound').onclick = () => {
   PWA.askNotify().then(ok => { if (!ok && 'Notification' in window && Notification.permission === 'denied') App.toast(t('notif_blocked'), 'bad'); });
 };
 PWA.bindButton($('btnInstall'));
+$('btnQuiet').textContent = App.lang === 'ar' ? '🔕 اسكت دقيقة' : '🔕 Quiet 1 min';
+$('btnQuiet').onclick = () => { quietUntil = Date.now() + 60000; };
 
 async function init() {
   const session = await App.requireAuth(); if (!session) return;
@@ -106,7 +122,7 @@ async function init() {
   localStorage.setItem('cashier-r', R.id);
   $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name'); $('btnTables').href = '/pos?view=tables&r=' + R.id; $('btnKds').href = '/kds?r=' + R.id;
   await fetchOrders(); subscribe();
-  setInterval(render, 20000); setInterval(fetchOrders, 30000);
+  setInterval(render, 20000); setInterval(fetchOrders, 30000); setInterval(ring, 2500);
 }
 
 async function fetchOrders() {
