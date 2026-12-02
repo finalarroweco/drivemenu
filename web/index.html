@@ -27,6 +27,28 @@
   @media (max-width: 860px) { .pricing { grid-template-columns: 1fr; } }
   @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 36px; } .feats { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
+  .why { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 10px 0 20px; }
+  .why .w { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
+  .why .w span { color: var(--muted); font-size: .9rem; }
+  .sec { font-size: clamp(1.5rem, 3vw, 2.1rem); text-align: center; margin: 0; }
+  .sec-sub { text-align: center; max-width: 40em; margin: 6px auto 22px; }
+  .svcs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .svc { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; }
+  .svc .ic { width: 44px; height: 44px; border-radius: 12px; background: var(--brand-soft); display: grid; place-items: center; font-size: 22px; margin-bottom: 10px; }
+  .svc h3 { font-size: 1.05rem; margin: 0 0 4px; } .svc p { color: var(--muted); font-size: .9rem; margin: 0 0 12px; flex: 1; }
+  .svc .pr b { font-size: 1.5rem; color: var(--brand); }
+  .bundles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+  .bd { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); }
+  .bd.best { border: 2px solid var(--brand); transform: translateY(-6px); }
+  .bd .tag { position: absolute; top: -12px; inset-inline-start: 20px; background: var(--brand); color: #fff; font-weight: 700; font-size: .8rem; padding: 3px 12px; border-radius: 999px; }
+  .bd h3 { margin: 0; font-size: 1.2rem; } .bd p { margin: 0; min-height: 2.6em; }
+  .bd .amt b { font-size: 2.4rem; } .bd .was { color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
+  .bd .btn { margin-top: auto; }
+  .offer { margin: 24px auto 8px; max-width: 760px; background: var(--brand-soft); color: var(--ink); border-radius: 16px; padding: 14px 18px; text-align: center; font-weight: 700; }
+  .notes { max-width: 760px; margin: 10px auto; color: var(--muted); padding-inline-start: 20px; } .notes li { padding: 3px 0; }
+  @media (max-width: 960px) { .svcs { grid-template-columns: 1fr 1fr; } .why { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 760px) { .bundles { grid-template-columns: 1fr; } .bd.best { transform: none; } }
+  @media (max-width: 480px) { .svcs, .why { grid-template-columns: 1fr; } }
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
@@ -47,8 +69,11 @@
       <h1 style="margin-top:14px" data-i18n="hero_title"></h1>
       <p data-i18n="hero_sub"></p>
       <div class="row wrap" style="margin-top:22px">
-        <button class="btn primary lg" id="btnHeroSignup" data-i18n="signup"></button>
-        <button class="btn lg" id="btnHeroLogin" data-i18n="login"></button>
+        <a class="btn primary lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="ask_demo"></a>
+        <a class="btn lg" href="/r/demo" target="_blank" rel="noopener" data-i18n="try_demo"></a>
+      </div>
+      <div class="row wrap small" style="margin-top:10px;gap:14px">
+        <a href="#" id="btnHeroSignup" data-i18n="signup"></a><a href="#" id="btnHeroLogin" data-i18n="login"></a>
       </div>
     </div>
     <div class="phone" aria-hidden="true"><div class="scr">
@@ -60,29 +85,35 @@
     </div></div>
   </section>
 
-  <section class="feats">
-    <div class="card flat feat"><div class="ic">▦</div><h3 data-i18n="feat_qr"></h3><p data-i18n="feat_qr_d"></p></div>
-    <div class="card flat feat"><div class="ic">💳</div><h3 data-i18n="feat_pay"></h3><p data-i18n="feat_pay_d"></p></div>
-    <div class="card flat feat"><div class="ic">⏱</div><h3 data-i18n="feat_time"></h3><p data-i18n="feat_time_d"></p></div>
-    <div class="card flat feat"><div class="ic">🚗</div><h3 data-i18n="feat_car"></h3><p data-i18n="feat_car_d"></p></div>
+  <section class="why">
+    <div class="w"><b data-i18n="w1"></b><span data-i18n="w1_d"></span></div><div class="w"><b data-i18n="w2"></b><span data-i18n="w2_d"></span></div>
+    <div class="w"><b data-i18n="w3"></b><span data-i18n="w3_d"></span></div><div class="w"><b data-i18n="w4"></b><span data-i18n="w4_d"></span></div>
   </section>
 
-  <section class="pricing" id="pricing">
-    <div>
-      <h2 style="font-size:clamp(1.6rem,3vw,2.2rem)" data-i18n="sub_title"></h2>
-      <p class="muted" style="font-size:1.1rem" data-i18n="sub_sub"></p>
+  <section id="services" style="padding:30px 0 10px">
+    <h2 class="sec" data-i18n="svc_title"></h2><p class="muted sec-sub" data-i18n="svc_sub"></p>
+    <div class="svcs">
+      <div class="svc"><div class="ic">🚗</div><h3 data-i18n="s_drive"></h3><p data-i18n="s_drive_d"></p><div class="pr"><b class="num">250</b> <span data-i18n="per_year"></span></div></div>
+      <div class="svc"><div class="ic">🍽</div><h3 data-i18n="s_tables"></h3><p data-i18n="s_tables_d"></p><div class="pr"><b class="num">250</b> <span data-i18n="per_year"></span></div></div>
+      <div class="svc"><div class="ic">🛍</div><h3 data-i18n="s_pickup"></h3><p data-i18n="s_pickup_d"></p><div class="pr"><b class="num">150</b> <span data-i18n="per_year"></span></div></div>
+      <div class="svc"><div class="ic">📱</div><h3 data-i18n="s_emenu"></h3><p data-i18n="s_emenu_d"></p><div class="pr"><b class="num">60</b> <span data-i18n="per_year"></span></div></div>
+      <div class="svc"><div class="ic">🧾</div><h3 data-i18n="s_pos"></h3><p data-i18n="s_pos_d"></p><div class="pr"><b class="num">350</b> <span data-i18n="per_year"></span></div><div class="small muted" data-i18n="s_pos_note"></div></div>
+      <div class="svc"><div class="ic">👨‍🍳</div><h3 data-i18n="s_kds"></h3><p data-i18n="s_kds_d"></p><div class="pr"><b class="num">100</b> <span data-i18n="per_year"></span></div><div class="small muted" data-i18n="s_kds_note"></div></div>
+      <div class="svc"><div class="ic">📦</div><h3 data-i18n="s_inv"></h3><p data-i18n="s_inv_d"></p><div class="pr"><b class="num">150</b> <span data-i18n="per_year"></span></div></div>
+      <div class="svc"><div class="ic">🎁</div><h3 data-i18n="s_loy"></h3><p data-i18n="s_loy_d"></p><div class="pr"><b class="num">120</b> <span data-i18n="per_year"></span></div></div>
     </div>
-    <div class="price-card">
-      <div class="row" style="align-items:baseline;gap:10px"><span class="amt num" data-i18n="sub_price"></span><span class="muted" data-i18n="sub_per_year"></span></div>
-      <ul>
-        <li data-i18n="sub_f1"></li><li data-i18n="sub_f2"></li><li data-i18n="sub_f3"></li>
-        <li data-i18n="sub_f4"></li><li data-i18n="sub_f5"></li><li data-i18n="sub_f6"></li>
-      </ul>
-      <div class="row wrap">
-        <button class="btn primary lg" id="btnPriceSignup" data-i18n="signup"></button>
-        <a class="btn lg" href="mailto:sales@drivemenu.app" data-i18n="sub_contact"></a>
-      </div>
+  </section>
+
+  <section id="pricing" style="padding:40px 0 20px">
+    <h2 class="sec" data-i18n="b_title"></h2><p class="muted sec-sub" data-i18n="b_sub"></p>
+    <div class="bundles">
+      <div class="bd"><h3 data-i18n="b_orders"></h3><p class="muted" data-i18n="b_orders_i"></p><div class="amt"><b class="num">450</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">710</s></div><a class="btn lg block" data-wa="b_orders" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
+      <div class="bd best"><span class="tag" data-i18n="b_best"></span><h3 data-i18n="b_full"></h3><p class="muted" data-i18n="b_full_i"></p><div class="amt"><b class="num">799</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">1,430</s></div><a class="btn primary lg block" data-wa="b_full" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
+      <div class="bd"><h3 data-i18n="b_ops"></h3><p class="muted" data-i18n="b_ops_i"></p><div class="amt"><b class="num">450</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">600</s></div><a class="btn lg block" data-wa="b_ops" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
     </div>
+    <div class="offer" data-i18n="n_new"></div>
+    <ul class="notes"><li data-i18n="n_mix"></li><li data-i18n="n_month"></li><li data-i18n="n_branch"></li><li data-i18n="n_setup"></li></ul>
+    <div class="row wrap" style="justify-content:center;margin:26px 0 50px;gap:10px"><a class="btn primary lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="ask_demo"></a><button class="btn lg" id="btnPriceSignup" data-i18n="signup"></button></div>
   </section>
 </main>
 <footer class="container small muted" style="padding:24px 20px 40px;display:flex;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line)">
@@ -105,6 +136,7 @@
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-landing.js"></script>
 <script src="/assets/common.js"></script>
 <script>
   let mode = 'login';
@@ -122,9 +154,12 @@
   function openAuth(m) { mode = m; renderAuth(); $('authModal').classList.remove('hidden'); $('authEmail').focus(); }
   $('authClose').onclick = () => $('authModal').classList.add('hidden');
   $('authSwitch').onclick = e => { e.preventDefault(); mode = mode === 'login' ? 'signup' : 'login'; renderAuth(); };
-  $('btnHeroSignup').onclick = () => openAuth('signup');
+  const waMsg = k => 'https://wa.me/96877455995?text=' + encodeURIComponent(k === 'ask' ? (App.lang === 'ar' ? 'مرحبا، بدي عرض لنظام درايف منيو لمطعمي' : 'Hi, I would like a DriveMenu demo for my restaurant') : (App.lang === 'ar' ? 'مرحبا، مهتم بـ ' : 'Hi, I am interested in the ') + App.t(k));
+  const setWa = () => document.querySelectorAll('[data-wa]').forEach(a => a.href = waMsg(a.dataset.wa));
+  setWa(); document.addEventListener('langchange', setWa);
+  $('btnHeroSignup').onclick = e => { e.preventDefault(); openAuth('signup'); };
 $('btnPriceSignup').onclick = () => openAuth('signup');
-  $('btnHeroLogin').onclick = () => openAuth('login');
+  $('btnHeroLogin').onclick = e => { e.preventDefault(); openAuth('login'); };
   document.addEventListener('langchange', renderAuth);
 
   $('authForm').onsubmit = async e => {
