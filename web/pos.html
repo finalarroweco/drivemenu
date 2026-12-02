@@ -134,6 +134,7 @@ const X = {
     vat_no: 'VAT no.', thanks: 'Thank you for visiting', auto_print: 'Auto print', counter: 'Counter', note: 'Note', required: 'Required', pick_one: 'Pick one', pick_many: 'Pick any' }
 };
 const x = k => (X[App.lang] || X.ar)[k] || X.ar[k] || k;
+const LX = (a, b) => (App.lang === 'ar' ? a : b);
 const money = v => App.money(v, R ? R.currency : 'OMR');
 let R = null, cats = [], items = [], shift = null, cart = [], cat = 'all', q = '', unpaid = [], channel = null;
 let meta = { table_label: '', customer_name: '', discount: 0, send_to_kitchen: false };
@@ -240,7 +241,7 @@ function renderItems() {
   $('igrid').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = items.find(z => z.id === b.dataset.i); if (!i.is_available) return; if ((i.options || []).length) pickOptions(i); else addLine(i, {}); });
 }
 function extras(i, opts) { let s = 0; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) s += Number(c.price || 0); })); return s; }
-function optLabel(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); return out.join(' · '); }
+function optLabel(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); const k = {}, ord = []; out.forEach(n => { if (!k[n]) { k[n] = 0; ord.push(n); } k[n]++; }); return ord.map(n => (k[n] > 1 ? k[n] + '× ' : '') + n).join(' · '); }
 function addLine(i, opts) {
   if (view === 'check') { addToCheck(i, opts); return; }
   const key = i.id + JSON.stringify(opts);
@@ -323,7 +324,7 @@ function openTable(tb) {
   $('tc').onclick = closeModal; $('tn').onclick = () => { closeModal(); newCheck(tb.id); };
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { closeModal(); curCheck = b.dataset.go; renderCheck(); });
 }
-function optsPlain(o) { return (o || []).map(z => App.L(z, 'name')).join(' · '); }
+function optsPlain(o) { return App.optsGroup(o).join(' · '); }
 function curK() { return checks.find(k => k.id === curCheck); }
 function renderCheck() {
   const k = curK(); if (!k) { renderTables(); return; }
@@ -416,21 +417,44 @@ function billHTML(k, disc) {
 // ---------- modals ----------
 function modal(html) { $('modal').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">${html}</div></div>`; $('mbg').onclick = e => { if (e.target.id === 'mbg') closeModal(); }; }
 function closeModal() { $('modal').innerHTML = ''; }
+// "pieces" groups (e.g. a 6/12 box): pick how many of each choice; total = pieces of the chosen size, optional per-size cap per choice
+function piecesNeeded(i, g, sel) { const sg = (i.options || []).find(z => z.id === g.count_from), cid = sg && (sel[sg.id] || [])[0], ch = sg && (sg.choices || []).find(z => z.id === cid); return ch ? Number(ch.pieces || 0) : Number(g.pieces || 0); }
+function pieceLimit(i, g, ch, sel) { if (!ch || !ch.limits) return Infinity; const sg = (i.options || []).find(z => z.id === g.count_from), cid = sg && (sel[sg.id] || [])[0]; return cid != null && ch.limits[cid] != null ? Number(ch.limits[cid]) : Infinity; }
+function trimPieces(i, g, sel) { const need = piecesNeeded(i, g, sel), out = [], cnt = {}; (sel[g.id] || []).forEach(id => { const ch = (g.choices || []).find(z => z.id === id); cnt[id] = (cnt[id] || 0) + 1; if (out.length < need && cnt[id] <= pieceLimit(i, g, ch, sel)) out.push(id); }); sel[g.id] = out; }
 function pickOptions(i) {
   const sel = {};
+  const groupHTML = g => {
+    if (g.type === 'pieces') {
+      const need = piecesNeeded(i, g, sel), cur = sel[g.id] || [], n = cur.length, cnt = id => cur.filter(z => z === id).length;
+      return `<div style="margin-top:12px"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${n === need && need ? 'ok' : 'brand'}">${need ? `${n} / ${need}` : LX('اختر العدد أولاً', 'Choose the size first')}</span></div>
+        ${(g.choices || []).map(c => { const lim = pieceLimit(i, g, c, sel); return `<div class="optc ${cnt(c.id) ? 'on' : ''}" style="cursor:default"><span class="grow">${esc(App.L(c, 'name'))}${lim !== Infinity ? ` <span class="small muted">(max ${lim})</span>` : ''}</span>
+          <span class="qt"><button data-pd="${esc(g.id)}" data-c="${esc(c.id)}" ${cnt(c.id) ? '' : 'disabled'}>−</button><span>${cnt(c.id)}</span><button data-pi="${esc(g.id)}" data-c="${esc(c.id)}" ${need && n < need && cnt(c.id) < lim ? '' : 'disabled'}>+</button></span></div>`; }).join('')}</div>`;
+    }
+    return `<div style="margin-top:12px"><b>${esc(App.L(g, 'name'))}</b> <span class="small muted">${g.required ? x('required') + ' · ' : ''}${x(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span>
+      ${(g.choices || []).map(c => `<div class="optc ${(sel[g.id] || []).includes(c.id) ? 'on' : ''}" data-g="${esc(g.id)}" data-c="${esc(c.id)}"><span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</div>`).join('')}</div>`;
+  };
   const draw = () => {
-    const unit = Number(i.price) + extras(i, sel);
+    const unit = Number(i.price) + extras(i, sel), y = document.querySelector('#modal .modal')?.scrollTop || 0;
     modal(`<h2 style="margin:0 0 4px">${esc(App.L(i, 'name'))}</h2><div class="muted num">${money(i.price)}</div>
-      ${(i.options || []).map(g => `<div style="margin-top:12px"><b>${esc(App.L(g, 'name'))}</b> <span class="small muted">${g.required ? x('required') + ' · ' : ''}${x(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span>
-        ${(g.choices || []).map(c => `<div class="optc ${(sel[g.id] || []).includes(c.id) ? 'on' : ''}" data-g="${esc(g.id)}" data-c="${esc(c.id)}"><span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</div>`).join('')}</div>`).join('')}
+      ${(i.options || []).map(groupHTML).join('')}
       <div class="row" style="margin-top:16px"><button class="btn lg" id="oc">${x('cancel')}</button><button class="btn primary lg grow" id="oa">${x('add')} · ${money(unit)}</button></div>`);
-    document.querySelectorAll('.optc').forEach(el => el.onclick = () => {
+    const m = document.querySelector('#modal .modal'); if (m) m.scrollTop = y;
+    document.querySelectorAll('.optc[data-g]').forEach(el => el.onclick = () => {
       const g = i.options.find(z => z.id === el.dataset.g), cur = new Set(sel[g.id] || []);
       if (g.type === 'multi') { cur.has(el.dataset.c) ? cur.delete(el.dataset.c) : cur.add(el.dataset.c); sel[g.id] = [...cur]; } else sel[g.id] = [el.dataset.c];
+      (i.options || []).filter(z => z.type === 'pieces' && z.count_from === g.id).forEach(pg => trimPieces(i, pg, sel));
       draw();
     });
+    document.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { const g = i.options.find(z => z.id === b.dataset.pi), ch = (g.choices || []).find(z => z.id === b.dataset.c), cur = sel[g.id] || []; if (cur.length < piecesNeeded(i, g, sel) && cur.filter(z => z === b.dataset.c).length < pieceLimit(i, g, ch, sel)) sel[g.id] = cur.concat(b.dataset.c); draw(); });
+    document.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { const cur = (sel[b.dataset.pd] || []).slice(), k = cur.lastIndexOf(b.dataset.c); if (k >= 0) cur.splice(k, 1); sel[b.dataset.pd] = cur; draw(); });
     $('oc').onclick = closeModal;
-    $('oa').onclick = () => { const miss = (i.options || []).find(g => g.required && !(sel[g.id] || []).length); if (miss) { App.toast(App.L(miss, 'name') + ' · ' + x('required'), 'bad'); return; } closeModal(); addLine(i, JSON.parse(JSON.stringify(sel))); };
+    $('oa').onclick = () => {
+      const miss = (i.options || []).find(g => g.type !== 'pieces' && g.required && !(sel[g.id] || []).length);
+      if (miss) { App.toast(App.L(miss, 'name') + ' · ' + x('required'), 'bad'); return; }
+      const short = (i.options || []).find(g => g.type === 'pieces' && (sel[g.id] || []).length !== piecesNeeded(i, g, sel));
+      if (short) { App.toast(App.L(short, 'name') + ' · ' + piecesNeeded(i, short, sel) + ' ' + LX('قطع', 'pcs'), 'bad'); return; }
+      closeModal(); addLine(i, JSON.parse(JSON.stringify(sel)));
+    };
   };
   draw();
 }

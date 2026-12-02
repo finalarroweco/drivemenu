@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FBF7F2">
 <title>Menu</title>
+<link rel="preconnect" href="https://npkgoyfehoclurspzdvn.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/assets/app.css">
 <style>
   body { padding-bottom: 110px; background: #fff; }
@@ -212,7 +215,7 @@
 
 <div class="sheet-bg hidden" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/sb-lite.js"></script>
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
@@ -248,8 +251,30 @@ function extrasOf(item, opts) {
 }
 function optsLabel(item, opts) {
   const names = [];
-  for (const g of item.options || []) for (const cid of (opts && opts[g.id]) || []) { const c = (g.choices || []).find(c => c.id === cid); if (c) names.push(App.L(c, 'name')); }
+  for (const g of item.options || []) {
+    const ids = (opts && opts[g.id]) || [], seen = {};
+    for (const cid of ids) seen[cid] = (seen[cid] || 0) + 1;
+    for (const cid of Object.keys(seen)) { const c = (g.choices || []).find(c => c.id === cid); if (c) names.push((g.type === 'pieces' ? seen[cid] + '× ' : '') + App.L(c, 'name')); }
+  }
   return names.join(App.lang === 'ar' ? '، ' : ', ');
+}
+// "pieces" groups: pick how many of each choice; the total must match the pieces of the chosen size (choice.pieces in group g.count_from)
+// per-choice cap that depends on the chosen size: choice.limits = { "<size choice id>": max }
+function pieceLimit(item, g, ch, opts) {
+  if (!ch || !ch.limits) return Infinity;
+  const sg = (item.options || []).find(x => x.id === g.count_from), sel = sg && ((opts || {})[sg.id] || [])[0];
+  return sel != null && ch.limits[sel] != null ? Number(ch.limits[sel]) : Infinity;
+}
+function trimPieces(item, g, opts) {
+  const need = piecesNeeded(item, g, opts), out = [], cnt = {};
+  for (const id of opts[g.id] || []) { const ch = (g.choices || []).find(x => x.id === id); cnt[id] = (cnt[id] || 0) + 1; if (out.length < need && cnt[id] <= pieceLimit(item, g, ch, opts)) out.push(id); }
+  opts[g.id] = out;
+}
+function piecesNeeded(item, g, opts) {
+  const sg = (item.options || []).find(x => x.id === g.count_from);
+  const sel = sg && ((opts || {})[sg.id] || [])[0];
+  const ch = sg && (sg.choices || []).find(x => x.id === sel);
+  return ch ? Number(ch.pieces || 0) : Number(g.pieces || 0);
 }
 function itemQty(id) { return Object.values(cart).filter(l => l.id === id).reduce((s, l) => s + l.qty, 0); }
 function saveCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} }
@@ -445,7 +470,7 @@ function addLine(id, opts, qty, note) {
 let pickItem = null, pickOpts = {}, pickQty = 1, pickNote = '';
 function openPicker(id) {
   pickItem = items.find(i => i.id === id); if (!pickItem) return; pickOpts = {}; pickQty = 1; pickNote = '';
-  for (const g of pickItem.options || []) if (g.required && g.type !== 'multi' && g.choices && g.choices[0]) pickOpts[g.id] = [g.choices[0].id];
+  for (const g of pickItem.options || []) if (g.required && g.type !== 'multi' && g.type !== 'pieces' && g.choices && g.choices[0]) pickOpts[g.id] = [g.choices[0].id];
   step = 'item'; openSheet();
 }
 function refresh() { if (!$('sheetBg').classList.contains('hidden') && step !== 'item') renderSheet(); const y = scrollY; render(); scrollTo(0, y); }
@@ -457,6 +482,13 @@ function closeSheet() { $('sheetBg').classList.add('hidden'); document.body.styl
 
 function getCar() { try { return JSON.parse(localStorage.getItem(CAR_KEY) || '{}'); } catch (e) { return {}; } }
 
+function piecesHTML(i, g) {
+  const need = piecesNeeded(i, g, pickOpts), cur = pickOpts[g.id] || [], n = cur.length;
+  const cnt = id => cur.filter(x => x === id).length;
+  return `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${n === need && need ? 'ok' : 'brand'}">${need ? LL('اخترت', 'Picked') + ` ${n} / ${need}` : LL('اختر العدد أولاً', 'Choose the size first')}</span></div>
+    ${(g.choices || []).map(c => { const lim = pieceLimit(i, g, c, pickOpts); return `<div class="optc ${cnt(c.id) ? 'on' : ''}" style="cursor:default"><span class="grow">${esc(App.L(c, 'name'))}${lim !== Infinity ? ` <span class="small muted">(${LL('حد أقصى', 'max')} ${lim})</span>` : ''}</span>
+      <span class="qty"><button type="button" data-pd="${esc(g.id)}" data-c="${esc(c.id)}" ${cnt(c.id) ? '' : 'disabled'} aria-label="-">−</button><span>${cnt(c.id)}</span><button type="button" data-pi="${esc(g.id)}" data-c="${esc(c.id)}" ${need && n < need && cnt(c.id) < lim ? '' : 'disabled'} aria-label="+">+</button></span></div>`; }).join('')}</div>`;
+}
 function renderPicker(s) {
   const i = pickItem, opts = i.options || [], unit = Number(i.price) + extrasOf(i, pickOpts);
   const canAdd = i.is_available && R.is_open && canOrder();
@@ -467,7 +499,7 @@ function renderPicker(s) {
     <h2 class="pk-name">${esc(App.L(i, 'name'))}</h2>
     ${App.L(i, 'description') ? `<p class="pk-desc">${esc(App.L(i, 'description'))}</p>` : ''}
     <div class="pk-price num">${money(i.price)}</div>
-    ${opts.map(g => `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${g.required ? 'brand' : ''}">${g.required ? t('required') : t('optional')} · ${t(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span></div>
+    ${opts.map(g => g.type === 'pieces' ? piecesHTML(i, g) : `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${g.required ? 'brand' : ''}">${g.required ? t('required') : t('optional')} · ${t(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span></div>
       ${(g.choices || []).map(c => { const on = (pickOpts[g.id] || []).includes(c.id); return `<label class="optc ${on ? 'on' : ''}"><input type="${g.type === 'multi' ? 'checkbox' : 'radio'}" name="g-${esc(g.id)}" data-g="${esc(g.id)}" data-c="${esc(c.id)}" ${on ? 'checked' : ''}>
         <span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</label>`; }).join('')}</div>`).join('')}
     ${canAdd ? `<label class="pk-note"><b>${LL('طلبات خاصة', 'Special requests')}</b> <span class="small muted">(${t('optional')})</span>
@@ -482,14 +514,19 @@ function renderPicker(s) {
     const g = opts.find(x => x.id === inp.dataset.g), cur = new Set(pickOpts[g.id] || []);
     if (g.type === 'multi') { inp.checked ? cur.add(inp.dataset.c) : cur.delete(inp.dataset.c); pickOpts[g.id] = [...cur]; }
     else pickOpts[g.id] = [inp.dataset.c];
+    opts.filter(x => x.type === 'pieces' && x.count_from === g.id).forEach(pg => trimPieces(i, pg, pickOpts));
     const y = s.scrollTop; renderPicker(s); s.scrollTop = y;
   });
+  s.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { const g = opts.find(x => x.id === b.dataset.pi); const cur = pickOpts[g.id] || [], ch = (g.choices || []).find(x => x.id === b.dataset.c); if (cur.length < piecesNeeded(i, g, pickOpts) && cur.filter(x => x === b.dataset.c).length < pieceLimit(i, g, ch, pickOpts)) pickOpts[g.id] = cur.concat(b.dataset.c); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; });
+  s.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { const g = opts.find(x => x.id === b.dataset.pd); const cur = [...(pickOpts[g.id] || [])]; const k = cur.lastIndexOf(b.dataset.c); if (k >= 0) cur.splice(k, 1); pickOpts[g.id] = cur; const y = s.scrollTop; renderPicker(s); s.scrollTop = y; });
   if (!canAdd) return;
   $('pqDec').onclick = () => { pickQty = Math.max(1, pickQty - 1); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; };
   $('pqInc').onclick = () => { pickQty = Math.min(50, pickQty + 1); const y = s.scrollTop; renderPicker(s); s.scrollTop = y; };
   $('pAdd').onclick = () => {
     const miss = opts.find(g => g.required && !(pickOpts[g.id] || []).length);
     if (miss) { App.toast(t('option_required') + ': ' + App.L(miss, 'name'), 'bad'); return; }
+    const short = opts.find(g => g.type === 'pieces' && (pickOpts[g.id] || []).length !== piecesNeeded(i, g, pickOpts));
+    if (short) { App.toast(LL('لازم تختار', 'Please pick') + ' ' + piecesNeeded(i, short, pickOpts) + ' ' + LL('قطع', 'pieces') + ': ' + App.L(short, 'name'), 'bad'); return; }
     const clean = {}; for (const k in pickOpts) if (pickOpts[k].length) clean[k] = pickOpts[k];
     addLine(i.id, clean, pickQty, pickNote); closeSheet(); refresh();
   };

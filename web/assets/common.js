@@ -58,13 +58,20 @@
         RESTAURANT_CLOSED: 'closed_msg', RESTAURANT_SUSPENDED: 'suspended_msg', NOT_ALLOWED: 'not_admin', CARD_DECLINED: 'card_declined', USER_NOT_FOUND: 'user_not_found',
         CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
+      if (m.includes('PIECES_COUNT')) return lang === 'ar' ? 'عدد القطع لازم يطابق حجم البوكس' : 'Pick exactly the number of pieces in the box';
+      if (m.includes('PIECES_LIMIT')) return lang === 'ar' ? 'تجاوزت الحد المسموح لهالنكهة' : 'Too many of one flavour for this box';
       for (const k in map) if (m.includes(k)) return App.t(map[k]);
       if (m.includes('duplicate key') && m.includes('slug')) return lang === 'ar' ? 'هذا الرابط مستخدم، اختر رابط آخر' : 'This link is taken, choose another';
       return App.t('error') + ': ' + m;
     },
+    optsGroup(opts) {
+      const out = [], idx = {};
+      (opts || []).forEach(o => { const k = (o.group_en || '') + '|' + (o.name_en || o.name_ar); if (idx[k] != null) out[idx[k]].n++; else { idx[k] = out.length; out.push({ o, n: 1 }); } });
+      return out.map(x => (x.n > 1 ? x.n + '× ' : '') + App.L(x.o, 'name'));
+    },
     optsText(opts) {
       if (!opts || !opts.length) return '';
-      return ' (' + opts.map(o => App.esc(App.L(o, 'name'))).join(lang === 'ar' ? '، ' : ', ') + ')';
+      return ' (' + App.optsGroup(opts).map(s => App.esc(s)).join(lang === 'ar' ? '، ' : ', ') + ')';
     },
     async callFn(name, body, auth) {
       const cfg = window.APP_CONFIG || {};

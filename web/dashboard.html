@@ -251,7 +251,22 @@ function openModal(html) { $('modal').innerHTML = html; $('modalBg').classList.r
 function closeModal() { $('modalBg').classList.add('hidden'); }
 $('modalBg').onclick = e => { if (e.target === $('modalBg')) closeModal(); };
 
+// shrink photos in the browser before upload so the customer menu stays light (~20-60 KB per photo)
+async function shrinkImage(file, maxW, q) {
+  try {
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) return file;
+    const bm = await createImageBitmap(file);
+    if (bm.width <= maxW && file.size < 150 * 1024) return file;
+    const w = Math.min(maxW, bm.width), h = Math.round(bm.height * w / bm.width);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bm, 0, 0, w, h);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/webp', q));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name.replace(/\.[^.]+$/, '') || 'img') + '.webp', { type: 'image/webp' });
+  } catch (e) { return file; }
+}
 async function uploadImage(file, prefix) {
+  file = await shrinkImage(file, prefix === 'cover' ? 1400 : prefix === 'logo' ? 400 : 600, prefix === 'cover' ? 0.78 : 0.72);
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
   const path = `${R.id}/${prefix}-${Date.now()}.${ext}`;
   const { error } = await sb.storage.from('menu-images').upload(path, file, { upsert: true, contentType: file.type });
