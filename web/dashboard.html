@@ -152,7 +152,7 @@ function renderShell() {
       <span class="badge ${R.is_suspended ? 'bad' : R.is_open ? 'ok' : 'bad'}">● ${R.is_suspended ? t('suspended') : t(R.is_open ? 'open_now' : 'closed_now')}</span>
     </div>
     ${subBanner()}
-    <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}${SV.has('pos') ? `<a class="tab" href="/pos?r=${R.id}" style="text-decoration:none">🧾 ${t('tab_pos')}</a>` : ''}</nav>
+    <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}${SV.has('pos') ? `<a class="tab" href="/pos?r=${R.id}" style="text-decoration:none">🧾 ${t('tab_pos')}</a>` : ''}${SV.has('kds') ? `<a class="tab" href="/kds?r=${R.id}" style="text-decoration:none">👨‍🍳 ${App.lang === 'ar' ? 'شاشة المطبخ' : 'Kitchen'}</a>` : ''}</nav>
     <div id="pane"></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); });
   ({ tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();

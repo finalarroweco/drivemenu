@@ -53,6 +53,7 @@
   <div class="grow"></div>
   <div class="stats"><div><span data-i18n="today_orders"></span><b id="stOrders" class="num">–</b></div><div><span data-i18n="today_sales"></span><b id="stSales" class="num">–</b></div></div>
   <a class="btn sm" id="btnTables" href="/pos?view=tables">🍽 <span data-i18n="tab_tables"></span></a>
+  <a class="btn sm" id="btnKds" href="/kds">👨‍🍳</a>
   <span id="live" class="badge">●</span>
   <button class="btn sm hidden" id="btnInstall">📲 <span data-i18n="install_app"></span></button>
   <button class="btn sm" id="btnSound">🔔 <span data-i18n="sound_on"></span></button>
@@ -103,7 +104,7 @@ async function init() {
     $('rSel').onchange = () => { localStorage.setItem('cashier-r', $('rSel').value); location.search = '?r=' + $('rSel').value; };
   }
   localStorage.setItem('cashier-r', R.id);
-  $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name'); $('btnTables').href = '/pos?view=tables&r=' + R.id;
+  $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name'); $('btnTables').href = '/pos?view=tables&r=' + R.id; $('btnKds').href = '/kds?r=' + R.id;
   await fetchOrders(); subscribe();
   setInterval(render, 20000); setInterval(fetchOrders, 30000);
 }

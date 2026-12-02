@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen · DriveMenu</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F1B16">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  body { background: #1F1B16; color: #fff; }
+  .topbar { background: #2A251F !important; border-color: #3A332B !important; }
+  .topbar .logo, .topbar .btn, .topbar select { color: #fff; }
+  .topbar .btn, .topbar select { background: #3A332B; border-color: #4A4238; }
+  .topbar .btn.on { background: var(--brand); border-color: var(--brand); }
+  .filters { display: flex; gap: 6px; padding: 12px 16px 0; flex-wrap: wrap; }
+  .filters button { border: 1px solid #4A4238; background: #2A251F; color: #EDE6DC; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .filters button.on { background: #fff; color: #1F1B16; border-color: #fff; }
+  .filters .n { opacity: .6; margin-inline-start: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 14px 16px 90px; align-items: start; }
+  .tk { background: #FBF7F2; color: #1F1B16; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  .tk-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; color: #fff; background: #2F7D4F; }
+  .tk.warn .tk-h { background: #C77A12; }
+  .tk.late .tk-h { background: #C2362B; animation: pulse 1.4s ease-in-out infinite; }
+  .tk.wait .tk-h { background: #5B5248; }
+  @keyframes pulse { 50% { filter: brightness(1.25); } }
+  .tk-n { font-size: 1.5rem; font-weight: 800; line-height: 1; }
+  .tk-k { font-size: .7rem; background: rgba(255,255,255,.22); border-radius: 6px; padding: 1px 6px; margin-inline-end: 6px; vertical-align: middle; }
+  .tk-t { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tk-src { padding: 8px 12px; font-weight: 700; background: #F1EADF; display: flex; justify-content: space-between; gap: 8px; font-size: .95rem; }
+  .tk-src .rd { color: #7C3AED; }
+  .tk-its { padding: 6px 12px 4px; flex: 1; }
+  .it { padding: 7px 0; border-bottom: 1px dashed #E3DACB; cursor: pointer; user-select: none; }
+  .it:last-child { border-bottom: 0; }
+  .it .q { display: inline-block; min-width: 34px; font-weight: 800; font-size: 1.15rem; }
+  .it .nm { font-weight: 700; font-size: 1.1rem; }
+  .it .op { color: #B5461F; font-size: .9rem; padding-inline-start: 34px; font-weight: 600; }
+  .it .nt { color: #92400E; font-size: .9rem; padding-inline-start: 34px; font-weight: 800; }
+  .it.done { opacity: .35; text-decoration: line-through; }
+  .tk-note { margin: 0 12px 8px; background: #FEF3C7; color: #92400E; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: .9rem; }
+  .tk-a { display: flex; gap: 8px; padding: 10px 12px 12px; }
+  .tk-a .btn { flex: 1; font-size: 1.05rem; padding: 12px; }
+  .empty { text-align: center; color: #8F857A; padding: 80px 20px; font-size: 1.2rem; }
+  .bar { position: fixed; bottom: 0; inset-inline: 0; background: #2A251F; border-top: 1px solid #3A332B; padding: 8px 16px; display: flex; gap: 10px; align-items: center; overflow-x: auto; white-space: nowrap; font-size: .9rem; }
+  .bar b { color: #EDE6DC; }
+  .bar .rc { border: 1px solid #4A4238; background: #3A332B; color: #fff; border-radius: 10px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  .gate { max-width: 460px; margin: 80px auto; text-align: center; background: #2A251F; border-radius: 18px; padding: 28px; }
+  #pa { display: none; }
+  @media print {
+    @page { size: 80mm auto; margin: 0; }
+    body { background: #fff; color: #000; }
+    body > *:not(#pa) { display: none !important; }
+    #pa { display: block; width: 72mm; padding: 2mm 4mm; font-family: system-ui, sans-serif; }
+  }
+</style>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
+</head>
+<body>
+<header class="topbar"><div class="inner" style="padding:0 16px">
+  <a class="logo" href="/dashboard"><span class="logo-mark">👨‍🍳</span><span id="rName"></span></a>
+  <select id="rSel" class="hidden" style="width:auto"></select>
+  <div class="grow"></div>
+  <span id="clock" class="num" style="font-weight:700"></span>
+  <button class="btn sm" id="btnPrint" title="80mm">🖨 <span id="lPrint"></span></button>
+  <button class="btn sm" id="btnSound">🔔 <span id="lSound"></span></button>
+  <button class="btn sm" id="btnFull">⛶</button>
+  <span id="live" class="badge">●</span>
+  <button class="langsw" data-lang-toggle aria-label="Language"></button>
+</div></header>
+
+<div id="app">
+  <div class="filters" id="filters"></div>
+  <main class="grid" id="grid"></main>
+  <div class="bar" id="bar"></div>
+</div>
+<div id="pa"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/assets/pwa.js"></script>
+<script>
+const $ = id => document.getElementById(id), esc = App.esc;
+const LX = (a, b) => (App.lang === 'ar' ? a : b);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let R = null, orders = [], filter = store.get('kds-filter', 'all'), done = store.get('kds-done', {}), seen = new Set(), firstLoad = true;
+let soundOn = false, audioCtx = null, autoPrint = store.get('kds-print', false), recent = [];
+
+const TYPES = { car: ['🚗', 'سيارة', 'Car'], table: ['🍽', 'طاولة', 'Table'], pickup: ['🛍', 'استلام', 'Pickup'], counter: ['🧾', 'كاونتر', 'Counter'] };
+const typeOf = o => o.order_type || 'car';
+
+function labels() {
+  $('lPrint').textContent = autoPrint ? LX('طباعة تلقائية ✓', 'Auto print ✓') : LX('طباعة تلقائية', 'Auto print');
+  $('btnPrint').classList.toggle('on', autoPrint);
+  $('lSound').textContent = soundOn ? LX('الصوت شغّال', 'Sound on') : LX('شغّل الصوت', 'Sound');
+  $('btnSound').classList.toggle('on', soundOn);
+}
+function beep() {
+  if (!soundOn || !audioCtx) return;
+  [0, .2].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'square'; o.frequency.value = 988;
+    o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.25, audioCtx.currentTime + d);
+    g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + d + .15); o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + .16); });
+}
+$('btnSound').onclick = () => { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); soundOn = true; beep(); PWA.keepAwake(); labels(); };
+$('btnPrint').onclick = () => { autoPrint = !autoPrint; store.set('kds-print', autoPrint); labels(); if (autoPrint) App.toast(LX('لطباعة بدون نافذة: شغّل كروم بوضع kiosk-printing', 'For silent printing run Chrome with --kiosk-printing'), 'ok'); };
+$('btnFull').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
+setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' }); }, 1000);
+
+async function init() {
+  labels();
+  const session = await App.requireAuth(); if (!session) return;
+  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(id,name_ar,name_en,currency,timezone,base_prep_minutes)').eq('user_id', session.user.id);
+  const list = (mem || []).map(m => m.restaurants).filter(Boolean);
+  if (!list.length) { location.href = '/dashboard'; return; }
+  const want = new URLSearchParams(location.search).get('r') || store.get('kds-r', null);
+  R = list.find(r => r.id === want) || list[0];
+  store.set('kds-r', R.id);
+  if (list.length > 1) {
+    $('rSel').classList.remove('hidden');
+    $('rSel').innerHTML = list.map(r => `<option value="${r.id}" ${r.id === R.id ? 'selected' : ''}>${esc(App.L(r, 'name'))}</option>`).join('');
+    $('rSel').onchange = () => { location.search = '?r=' + $('rSel').value; };
+  }
+  $('rName').textContent = LX('المطبخ', 'Kitchen') + ' · ' + App.L(R, 'name');
+  const { data: svc } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id).eq('service', 'kds');
+  const on = (svc || []).some(s => s.active && (!s.until || new Date(s.until) > new Date()));
+  if (!on) {
+    $('app').innerHTML = `<div class="gate"><div style="font-size:3rem">👨‍🍳</div><h2>${LX('شاشة المطبخ غير مفعّلة', 'Kitchen display is not active')}</h2>
+      <p style="color:#B8AEA2">${LX('هالخدمة اشتراك منفصل. تواصل معنا لتفعيلها:', 'This is a separate subscription. Contact us to turn it on:')}</p>
+      <a class="btn primary lg" href="https://wa.me/96877455995" target="_blank" rel="noopener">WhatsApp 77455995</a></div>`;
+    return;
+  }
+  await fetchOrders(); subscribe();
+  setInterval(render, 1000 * 15); setInterval(fetchOrders, 1000 * 20);
+}
+
+async function fetchOrders() {
+  const { data, error } = await sb.from('orders')
+    .select('id,order_number,order_type,status,check_open,check_name,table_label,car_plate,car_color,car_make,customer_name,notes,scheduled_for,created_at,accepted_at,ready_at,estimated_ready_at,estimated_minutes,order_items(id,name_ar,name_en,qty,options,note,round,sent_at,served_at,voided)')
+    .eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready']).order('created_at');
+  if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+  const now = Date.now();
+  orders = data.map(o => ({ ...o, lines: lines(o), key: ticketKey(o) }))
+    .filter(o => o.lines.length && !(o.scheduled_for && o.status === 'pending' && new Date(o.scheduled_for) - now > 30 * 60000));
+  const fresh = orders.filter(o => o.status !== 'ready' && !seen.has(o.key));
+  orders.forEach(o => seen.add(o.key));
+  if (fresh.length && !firstLoad) { beep(); if (autoPrint) printTickets(fresh); }
+  firstLoad = false;
+  recent = data.filter(o => o.status === 'ready').sort((a, b) => new Date(b.ready_at) - new Date(a.ready_at)).slice(0, 8);
+  const live = new Set(orders.map(o => o.key)); Object.keys(done).forEach(k => { if (!live.has(k.split('|')[0])) delete done[k]; }); store.set('kds-done', done);
+  render();
+}
+// a table bill shows only the round(s) that are in the kitchen now
+function lines(o) { return (o.order_items || []).filter(i => !i.voided && (!o.check_open || (i.sent_at && !i.served_at))); }
+function ticketKey(o) { const rs = [...new Set(lines(o).map(i => i.round || 0))].sort().join('-'); return o.id + ':' + rs; }
+function startedAt(o) {
+  if (o.check_open) { const t = lines(o).map(i => new Date(i.sent_at).getTime()).filter(Boolean); if (t.length) return Math.max(...t); }
+  return new Date(o.accepted_at || o.created_at).getTime();
+}
+function mmss(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+function srcHTML(o) {
+  const ty = typeOf(o), [ic, ar, en] = TYPES[ty] || TYPES.car;
+  let main = ic + ' ' + LX(ar, en);
+  if (ty === 'table') main += ' ' + esc(o.table_label || '');
+  else if (ty === 'car') main += ` <span dir="ltr">${esc(o.car_plate || '')}</span>${o.car_color ? ' · ' + esc(o.car_color) : ''}`;
+  else if (ty === 'counter' && o.table_label) main += ' · ' + esc(o.table_label);
+  const who = o.check_name || o.customer_name;
+  const rounds = o.check_open ? [...new Set(o.lines.map(i => i.round || 1))] : [];
+  return `<div class="tk-src"><span>${main}${who ? ` <span style="font-weight:400">· ${esc(who)}</span>` : ''}</span>${rounds.length ? `<span class="rd">${LX('دفعة', 'Round')} ${rounds.join(', ')}</span>` : ''}</div>`;
+}
+
+function ticketHTML(o, idx) {
+  const el = Date.now() - startedAt(o), target = (o.estimated_minutes || R.base_prep_minutes || 10) * 60000;
+  const cls = o.status === 'pending' ? 'wait' : el > target ? 'late' : el > target * .7 ? 'warn' : '';
+  const items = o.lines.map(i => {
+    const k = o.key + '|' + i.id;
+    return `<div class="it ${done[k] ? 'done' : ''}" data-done="${esc(k)}"><span class="q">${i.qty}×</span><span class="nm">${esc(App.L(i, 'name'))}</span>
+      ${i.options && i.options.length ? `<div class="op">${App.optsGroup(i.options).map(esc).join(' · ')}</div>` : ''}${i.note ? `<div class="nt">📝 ${esc(i.note)}</div>` : ''}</div>`;
+  }).join('');
+  const btn = o.status === 'pending'
+    ? `<button class="btn lg" data-act="accept" data-id="${o.id}">▶ ${LX('ابدأ التحضير', 'Start')}</button><button class="btn ok lg" data-act="ready" data-id="${o.id}">✓ ${LX('جاهز', 'Ready')}</button>`
+    : `<button class="btn ok lg" data-act="ready" data-id="${o.id}">✓ ${LX('جاهز', 'Ready')}${idx < 9 ? ` <span style="opacity:.6;font-size:.8rem">[${idx + 1}]</span>` : ''}</button>`;
+  return `<article class="tk ${cls}">
+    <div class="tk-h"><div><span class="tk-k">${o.status === 'pending' ? LX('جديد', 'NEW') : LX('تحضير', 'PREP')}</span><span class="tk-n">#${o.order_number}</span></div><span class="tk-t">${mmss(el)}</span></div>
+    ${srcHTML(o)}
+    ${o.scheduled_for ? `<div class="tk-note" style="background:#EDE9FE;color:#5B21B6">⏰ ${new Date(o.scheduled_for).toLocaleTimeString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' })}</div>` : ''}
+    <div class="tk-its">${items}</div>
+    ${o.notes ? `<div class="tk-note">📝 ${esc(o.notes)}</div>` : ''}
+    <div class="tk-a">${btn}</div></article>`;
+}
+
+function visible() {
+  return orders.filter(o => o.status !== 'ready' && (filter === 'all' || typeOf(o) === filter)).sort((a, b) => startedAt(a) - startedAt(b));
+}
+function render() {
+  if (!R) return;
+  const act = orders.filter(o => o.status !== 'ready'), cnt = k => k === 'all' ? act.length : act.filter(o => typeOf(o) === k).length;
+  $('filters').innerHTML = ['all', 'car', 'table', 'pickup', 'counter'].map(k => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${k === 'all' ? LX('الكل', 'All') : TYPES[k][0] + ' ' + LX(TYPES[k][1], TYPES[k][2])}<span class="n">${cnt(k)}</span></button>`).join('');
+  const v = visible();
+  $('grid').innerHTML = v.length ? v.map(ticketHTML).join('') : `<div class="empty">✨ ${LX('ما في طلبات بالمطبخ الحين', 'No tickets right now')}</div>`;
+  $('bar').innerHTML = `<b>✓ ${LX('جاهز مؤخراً', 'Recently ready')}:</b> ${recent.length ? recent.map(o => `<button class="rc" data-act="recall" data-id="${o.id}" title="${LX('رجّعه للتحضير', 'Back to preparing')}">#${o.order_number} ↩</button>`).join('') : '<span style="color:#8F857A">—</span>'}`;
+}
+
+document.addEventListener('click', async e => {
+  const f = e.target.closest('[data-f]'); if (f) { filter = f.dataset.f; store.set('kds-filter', filter); render(); return; }
+  const d = e.target.closest('[data-done]'); if (d) { const k = d.dataset.done; done[k] ? delete done[k] : (done[k] = 1); store.set('kds-done', done); d.classList.toggle('done'); return; }
+  const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id, b);
+});
+document.addEventListener('keydown', e => { // bump bar: keys 1–9 mark the Nth ticket ready
+  if (e.target.matches('input,select,textarea') || !/^[1-9]$/.test(e.key)) return;
+  const o = visible().filter(z => z.status === 'preparing')[+e.key - 1]; if (o) act('ready', o.id);
+});
+async function act(a, id, btn) {
+  if (btn) btn.disabled = true;
+  const { error } = await sb.rpc('staff_update_order', { p_order: id, p_action: a });
+  if (error) { App.toast(App.errMsg(error), 'bad'); if (btn) btn.disabled = false; return; }
+  if (a === 'ready') App.toast('✓ #' + (orders.find(o => o.id === id) || {}).order_number, 'ok');
+  fetchOrders();
+}
+
+function printTickets(list) {
+  $('pa').innerHTML = list.map(o => `<div style="page-break-after:always">
+    <div style="font-size:22px;font-weight:800;text-align:center">#${o.order_number}</div>
+    <div style="text-align:center;font-weight:700">${(TYPES[typeOf(o)] || TYPES.car)[0]} ${LX(TYPES[typeOf(o)][1], TYPES[typeOf(o)][2])} ${esc(typeOf(o) === 'table' ? o.table_label || '' : typeOf(o) === 'car' ? o.car_plate || '' : '')}</div>
+    <div style="text-align:center;font-size:12px">${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
+    <div style="border-top:1px dashed #000;margin:6px 0"></div>
+    ${o.lines.map(i => `<div style="font-size:16px;font-weight:700;padding:2px 0">${i.qty}× ${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div style="font-size:12px;font-weight:400">${App.optsGroup(i.options).map(esc).join(' · ')}</div>` : ''}${i.note ? `<div style="font-size:12px">📝 ${esc(i.note)}</div>` : ''}</div>`).join('')}
+    ${o.notes ? `<div style="border-top:1px dashed #000;margin-top:6px;padding-top:4px;font-size:13px">📝 ${esc(o.notes)}</div>` : ''}</div>`).join('');
+  setTimeout(() => window.print(), 50);
+}
+
+function subscribe() {
+  sb.channel('kds-' + R.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'restaurant_id=eq.' + R.id }, () => fetchOrders())
+    .subscribe(s => { $('live').className = 'badge ' + (s === 'SUBSCRIBED' ? 'ok' : 'warn'); $('live').textContent = s === 'SUBSCRIBED' ? '● LIVE' : '● …'; });
+}
+document.addEventListener('langchange', render);
+init();
+</script>
+</body>
+</html>
