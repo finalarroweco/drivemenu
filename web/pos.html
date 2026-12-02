@@ -91,6 +91,7 @@
   <select id="rSel" class="hidden"></select>
   <div class="grow"></div>
   <span class="chip-shift hidden" id="shiftChip"></span>
+  <button class="btn sm hidden" id="oqChip" style="background:#FEF3C7;border-color:#F59E0B;color:#92400E"></button>
   <button class="btn sm hidden" id="btnUnpaid">💵 <span data-x="unpaid_orders"></span> <b id="unpaidN">0</b></button>
   <button class="btn sm hidden" id="btnClose">🔒 <span data-x="close_shift"></span></button>
   <button class="langsw" data-lang-toggle aria-label="Language"></button>
@@ -105,6 +106,7 @@
 <script src="/assets/i18n-extra.js"></script>
 <script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
+<script src="/assets/pwa.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 const X = {
@@ -146,7 +148,8 @@ function applyX() { document.querySelectorAll('[data-x]').forEach(e => e.textCon
 
 async function init() {
   const session = await App.requireAuth(); if (!session) return;
-  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(*)').eq('user_id', session.user.id);
+  const { data: mem, error: memErr } = await sb.from('restaurant_members').select('role, restaurants(*)').eq('user_id', session.user.id);
+  if (memErr && isNetErr(memErr)) { offlineBoot(); return; }
   const list = (mem || []).map(m => m.restaurants).filter(Boolean);
   if (!list.length) { location.href = '/dashboard'; return; }
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('pos-r');
@@ -171,6 +174,7 @@ async function init() {
   const tb = await sb.from('restaurant_tables').select('*').eq('restaurant_id', R.id).eq('is_active', true).order('sort_order').order('created_at');
   tables = tb.data || [];
   await loadShift();
+  saveCache(); syncQueue(); setInterval(syncQueue, 20000);
   let tmr = null;
   channel = sb.channel('pos-' + R.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'restaurant_id=eq.' + R.id }, () => {
     clearTimeout(tmr); tmr = setTimeout(async () => { loadUnpaid(); if (shift) refreshShift(); await loadChecks(); if (view === 'tables') renderTables(); else if (view === 'check') renderCheck(); }, 250);
@@ -184,7 +188,7 @@ async function loadShift() {
   if (!shift && hasPos) { renderOpen(); return; }
   await loadChecks(); showView(); loadUnpaid();
 }
-async function refreshShift() { const { data } = await sb.rpc('pos_current_shift', { p_restaurant: R.id }); shift = data; renderChip(); }
+async function refreshShift() { const { data, error } = await sb.rpc('pos_current_shift', { p_restaurant: R.id }); if (error) return; shift = data; renderChip(); saveCache(); }
 function renderChip() {
   const on = !!shift;
   $('shiftChip').classList.toggle('hidden', !on); $('btnClose').classList.toggle('hidden', !on); $('btnUnpaid').classList.toggle('hidden', !on || !hasPos);
@@ -250,6 +254,73 @@ async function lookupCustomer() {
   }
   if ($('custHint')) $('custHint').textContent = custHint;
 }
+// ---------- offline selling ----------
+// Without internet the POS keeps selling from the last loaded menu; sales wait on this device and are sent (once) when the connection is back.
+const isNetErr = e => { const m = String((e && (e.message || e.details)) || e || ''); return !navigator.onLine || /offline|Failed to fetch|NetworkError|Load failed|network request failed|TypeError/i.test(m); };
+const cacheKey = () => 'pos-cache-' + R.id, qKey = () => 'pos-queue-' + R.id;
+function saveCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ R, cats, items, tables, hasPos, hasTables, shift, at: Date.now() })); } catch (e) {} }
+function readQ() { try { return JSON.parse(localStorage.getItem(qKey()) || '[]'); } catch (e) { return []; } }
+function writeQ(q) { try { localStorage.setItem(qKey(), JSON.stringify(q)); } catch (e) {} renderQ(); }
+function offlineBoot() {
+  let c = null; const rid = localStorage.getItem('pos-r');
+  try { c = JSON.parse(localStorage.getItem('pos-cache-' + rid) || 'null'); } catch (e) {}
+  if (!c) { $('root').innerHTML = `<div class="center"><div class="card" style="text-align:center"><h2>📡</h2><p>${LX('ما في إنترنت. افتح الكاشير مرة وحدة وانت متصل عشان يشتغل بعدين بدون نت.', 'No internet. Open the POS once while online so it can work offline later.')}</p><button class="btn primary" onclick="location.reload()">↻</button></div></div>`; return; }
+  ({ R, cats, items, tables, hasPos, hasTables, shift } = c);
+  $('rName').textContent = App.L(R, 'name');
+  netBanner();
+  if (!shift) { $('root').innerHTML = `<div class="center"><div class="card" style="text-align:center"><h2>📡</h2><p>${LX('لازم تفتح الوردية وانت متصل بالإنترنت.', 'Open the shift while online.')}</p><button class="btn primary" onclick="location.reload()">↻</button></div></div>`; return; }
+  view = 'sale'; renderChip(); showView(); renderQ();
+  setInterval(() => { if (navigator.onLine) location.reload(); }, 30000);
+}
+let offSeq = 0;
+function queueSale(payload, T, method, tendered) {
+  payload.p_meta.offline = true;
+  const q = readQ(); offSeq = Math.max(offSeq, ...q.map(x => x.seq || 0)) + 1;
+  const now = new Date().toISOString(), rate = Number(R.vat_rate || 0);
+  q.push({ ref: payload.p_meta.client_ref, seq: offSeq, at: now, payload, total: T.total });
+  writeQ(q);
+  App.toast(LX('انحفظ البيع على الجهاز، وبيتزامن لما يرجع النت', 'Saved on this device; it will sync when back online'), 'ok');
+  return { offline: true, order_number: 'OFF-' + offSeq, created_at: now, subtotal: T.sub, discount: T.disc, total: T.total, vat_amount: rate ? Math.round(T.total * rate / (100 + rate) * 1000) / 1000 : 0,
+           tendered: method === 'cash' ? tendered || null : null, change_due: method === 'cash' && tendered ? tendered - T.total : null };
+}
+let syncing = false;
+async function syncQueue() {
+  if (syncing || !navigator.onLine || !R) return;
+  let q = readQ(); if (!q.length) { renderQ(); return; }
+  syncing = true;
+  for (const it of q.slice()) {
+    const { data, error } = await sb.rpc('pos_create_order', it.payload);
+    if (error && isNetErr(error)) break;
+    q = readQ();
+    if (error) { const k = q.find(z => z.ref === it.ref); if (k) k.err = App.errMsg(error); writeQ(q); continue; }
+    writeQ(q.filter(z => z.ref !== it.ref));
+    App.toast(`✓ OFF-${it.seq} → #${data.order_number}`, 'ok');
+  }
+  syncing = false; if (shift) refreshShift();
+}
+function renderQ() {
+  if (!R) return; const q = readQ(), bad = q.filter(z => z.err).length;
+  $('oqChip').classList.toggle('hidden', !q.length);
+  $('oqChip').textContent = `⏳ ${q.length} ${LX('بانتظار المزامنة', 'waiting to sync')}${bad ? ' · ⚠ ' + bad : ''}`;
+}
+$('oqChip').onclick = () => {
+  const q = readQ();
+  modal(`<h2 style="margin:0 0 8px">⏳ ${LX('مبيعات بدون إنترنت', 'Offline sales')}</h2>
+    ${q.map(z => `<div class="row spread" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>OFF-${z.seq}</b> <span class="small muted">${new Date(z.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>${z.err ? `<div class="small" style="color:var(--bad)">${esc(z.err)}</div>` : ''}</div>
+      <div class="row" style="gap:6px"><b class="num">${money(z.total)}</b>${z.err ? `<button class="btn ghost sm danger" data-qdel="${esc(z.ref)}">✕</button>` : ''}</div></div>`).join('') || `<div class="muted">—</div>`}
+    <div class="row" style="margin-top:14px"><button class="btn lg" id="qx">${x('cancel')}</button><button class="btn primary lg grow" id="qs" ${navigator.onLine ? '' : 'disabled'}>↻ ${LX('زامن الحين', 'Sync now')}</button></div>`);
+  $('qx').onclick = closeModal; $('qs').onclick = async () => { closeModal(); await syncQueue(); };
+  document.querySelectorAll('[data-qdel]').forEach(b => b.onclick = () => { if (!confirm(LX('حذف هالبيع من قائمة الانتظار؟ ما رح يتسجل بالنظام.', 'Remove this sale from the queue? It will not be recorded.'))) return; writeQ(readQ().filter(z => z.ref !== b.dataset.qdel)); closeModal(); });
+};
+function netBanner() {
+  let b = document.getElementById('netBanner');
+  if (!b) { b = document.createElement('div'); b.id = 'netBanner'; b.style.cssText = 'position:fixed;top:0;inset-inline:0;z-index:60;background:#B45309;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:.9rem'; document.body.appendChild(b); }
+  b.textContent = '📡 ' + LX('بدون إنترنت · البيع شغّال وبيتزامن لما يرجع النت', 'Offline · selling continues and will sync when back online');
+  b.style.display = navigator.onLine ? 'none' : 'block';
+  document.body.style.paddingTop = navigator.onLine ? '' : '32px';
+}
+window.addEventListener('offline', netBanner);
+window.addEventListener('online', () => { netBanner(); syncQueue(); });
 function extras(i, opts) { let s = 0; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) s += Number(c.price || 0); })); return s; }
 function optLabel(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); const k = {}, ord = []; out.forEach(n => { if (!k[n]) { k[n] = 0; ord.push(n); } k[n]++; }); return ord.map(n => (k[n] > 1 ? k[n] + '× ' : '') + n).join(' · '); }
 function addLine(i, opts) {
@@ -489,12 +560,14 @@ async function submitSale(method, tendered) {
   const T = totals();
   const payload = { p_restaurant: R.id, p_items: cart.map(l => ({ id: l.item.id, qty: l.qty, options: l.opts })),
     p_meta: { payment_method: method, tendered: method === 'cash' ? tendered : null, table_label: meta.table_label, customer_name: meta.customer_name, customer_phone: meta.customer_phone || null, discount: T.disc, send_to_kitchen: meta.send_to_kitchen } };
+  payload.p_meta.client_ref = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
   document.querySelectorAll('.paybtns .btn').forEach(b => b.disabled = true);
-  const { data, error } = await sb.rpc('pos_create_order', payload);
+  let { data, error } = navigator.onLine ? await sb.rpc('pos_create_order', payload) : { data: null, error: { message: 'offline' } };
+  if (error && isNetErr(error)) { data = queueSale(payload, T, method, tendered); error = null; }
   if (error) { App.toast(App.errMsg(error), 'bad'); renderCart(); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   const sale = { ...data, method, lines: cart.map(l => ({ name: App.L(l.item, 'name'), opts: optLabel(l.item, l.opts), qty: l.qty, total: l.unit * l.qty })), table_label: meta.table_label, customer_name: meta.customer_name };
-  cart = []; meta = { table_label: '', customer_name: '', discount: 0, send_to_kitchen: false };
-  renderCart(); refreshShift();
+  cart = []; meta = { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: false }; custHint = '';
+  renderCart(); if (!data.offline) refreshShift();
   receiptModal(sale);
   if (autoPrint) printReceipt(sale);
 }
