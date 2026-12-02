@@ -58,6 +58,8 @@
         RESTAURANT_CLOSED: 'closed_msg', RESTAURANT_SUSPENDED: 'suspended_msg', NOT_ALLOWED: 'not_admin', CARD_DECLINED: 'card_declined', USER_NOT_FOUND: 'user_not_found',
         CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
+      if (m.includes('OUT_OF_STOCK')) return (lang === 'ar' ? 'خلصت الكمية: ' : 'Sold out: ') + (m.split('OUT_OF_STOCK:')[1] || '').split('\n')[0];
+      if (m.includes('SERVICE_INACTIVE')) return lang === 'ar' ? 'هالخدمة مش مفعّلة لهالمحل' : 'This service is not active for this restaurant';
       if (m.includes('PIECES_COUNT')) return lang === 'ar' ? 'عدد القطع لازم يطابق حجم البوكس' : 'Pick exactly the number of pieces in the box';
       if (m.includes('PIECES_LIMIT')) return lang === 'ar' ? 'تجاوزت الحد المسموح لهالنكهة' : 'Too many of one flavour for this box';
       for (const k in map) if (m.includes(k)) return App.t(map[k]);

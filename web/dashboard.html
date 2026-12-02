@@ -143,7 +143,7 @@ function renderCreate() {
 let SV = new Set(), SVR = [];
 const LX = (a, b) => (App.lang === 'ar' ? a : b);
 function renderShell() {
-  const tabs = (role === 'owner' ? ['menu', 'qr', 'tables', 'orders', 'reports', 'coupons', 'staff', 'services', 'settings'] : ['qr', 'tables', 'orders']).filter(k => k !== 'tables' || SV.has('tables'));
+  const tabs = (role === 'owner' ? ['menu', 'qr', 'tables', 'orders', 'inventory', 'loyalty', 'reports', 'coupons', 'staff', 'services', 'settings'] : ['qr', 'tables', 'orders', 'inventory']).filter(k => (k !== 'tables' || SV.has('tables')) && (k !== 'inventory' || SV.has('inventory')) && (k !== 'loyalty' || SV.has('loyalty')));
   if (!tabs.includes(tab)) tab = tabs[0];
   $('root').innerHTML = `
     <div class="row spread wrap" style="margin-bottom:6px">
@@ -155,7 +155,7 @@ function renderShell() {
     <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}${SV.has('pos') ? `<a class="tab" href="/pos?r=${R.id}" style="text-decoration:none">🧾 ${t('tab_pos')}</a>` : ''}${SV.has('kds') ? `<a class="tab" href="/kds?r=${R.id}" style="text-decoration:none">👨‍🍳 ${App.lang === 'ar' ? 'شاشة المطبخ' : 'Kitchen'}</a>` : ''}</nav>
     <div id="pane"></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); });
-  ({ tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
+  ({ inventory: paneInventory, loyalty: paneLoyalty, tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
 }
 
 function paneReports() { Reports.renderOwner($('pane'), R); }
@@ -187,7 +187,7 @@ async function paneCoupons() {
   const { data, error } = await sb.rpc('list_coupons', { p_restaurant: R.id });
   if (tab !== 'coupons') return;
   if (error) { $('pane').innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
-  coupons = data || [];
+  coupons = (data || []).filter(c => c.source !== 'loyalty');
   const val = c => c.kind === 'percent' ? `${Number(c.value)}%${c.max_discount ? ` <span class="small muted">(${t('cp_max')} ${App.money(c.max_discount, R.currency)})</span>` : ''}` : App.money(c.value, R.currency);
   $('pane').innerHTML = `<div class="card" style="overflow-x:auto">
     <div class="row spread" style="margin-bottom:6px"><div><h2 style="margin:0">${t('tab_coupons')}</h2><div class="small muted">${t('cp_hint')}</div></div><button class="btn primary" id="addCp">+ ${t('cp_new')}</button></div>
@@ -425,6 +425,127 @@ function itemModal(i, defCat) {
   };
   if (i) $('di').onclick = async () => { if (!confirm(t('confirm_delete'))) return; await sb.from('menu_items').delete().eq('id', i.id); closeModal(); paneMenu(); };
 }
+
+// ---------- inventory ----------
+let invQ = '', invOnlyLow = false;
+async function paneInventory() {
+  $('pane').innerHTML = '<div class="spinner"></div>';
+  const [{ data: items, error }, { data: moves }] = await Promise.all([
+    sb.from('menu_items').select('id,name_ar,name_en,category_id,is_available,track_stock,stock_qty,low_stock,auto_off').eq('restaurant_id', R.id).order('sort_order'),
+    sb.from('inventory_moves').select('id,menu_item_id,delta,balance,reason,note,created_at').eq('restaurant_id', R.id).order('created_at', { ascending: false }).limit(40)
+  ]);
+  if (error) { App.toast(App.errMsg(error), 'bad'); return; }
+  const own = role === 'owner', all = items || [], tracked = all.filter(i => i.track_stock);
+  const low = tracked.filter(i => Number(i.stock_qty) <= Number(i.low_stock)), out = tracked.filter(i => Number(i.stock_qty) <= 0);
+  const name = id => { const i = all.find(z => z.id === id); return i ? App.L(i, 'name') : '—'; };
+  const RS = { sale: ['🧾', 'بيع', 'Sale'], cancel: ['↩', 'إلغاء طلب', 'Cancelled order'], void: ['✕', 'حذف صنف', 'Voided'], receive: ['📦', 'استلام', 'Received'], waste: ['🗑', 'تالف', 'Waste'], count: ['🔢', 'جرد', 'Count'] };
+  const q = invQ.trim().toLowerCase();
+  const shown = all.filter(i => (!q || (i.name_ar + ' ' + i.name_en).toLowerCase().includes(q)) && (!invOnlyLow || (i.track_stock && Number(i.stock_qty) <= Number(i.low_stock))));
+  const n = v => Number(v).toLocaleString('en', { maximumFractionDigits: 2 });
+  $('pane').innerHTML = `
+  <div class="row wrap" style="gap:10px;margin-bottom:12px">
+    <div class="card flat grow" style="min-width:150px"><div class="small muted">${LX('أصناف متابَعة', 'Tracked items')}</div><b style="font-size:1.6rem">${tracked.length}</b></div>
+    <div class="card flat grow" style="min-width:150px;${low.length ? 'background:var(--warn-soft)' : ''}"><div class="small muted">${LX('قرب يخلص', 'Running low')}</div><b style="font-size:1.6rem">${low.length - out.length}</b></div>
+    <div class="card flat grow" style="min-width:150px;${out.length ? 'background:var(--bad-soft,#FDE8E6)' : ''}"><div class="small muted">${LX('خلص (مخفي من المنيو)', 'Out (hidden from menu)')}</div><b style="font-size:1.6rem">${out.length}</b></div>
+  </div>
+  <div class="card">
+    <div class="row spread wrap"><div><h2 style="margin:0">${t('tab_inventory')}</h2><p class="muted small" style="margin:4px 0 0">${LX('كل بيع بينقص الكمية تلقائياً. لما الصنف يخلص بيختفي من المنيو، وبيرجع لما تستلم كمية جديدة.', 'Every sale lowers the stock. When an item runs out it is hidden from the menu, and it comes back when you receive more.')}</p></div>
+      <div class="row" style="gap:8px"><input id="invQ" placeholder="${LX('بحث…', 'Search…')}" value="${esc(invQ)}" style="max-width:180px"><label class="row small" style="gap:6px;white-space:nowrap"><input type="checkbox" id="invLow" ${invOnlyLow ? 'checked' : ''} style="width:auto">${LX('القليل بس', 'Low only')}</label></div></div>
+    <div style="overflow-x:auto;margin-top:12px"><table class="tbl" style="width:100%;border-collapse:collapse">
+      <thead><tr style="text-align:start" class="small muted"><th style="text-align:start;padding:8px">${LX('الصنف', 'Item')}</th><th>${LX('متابعة', 'Track')}</th><th>${LX('الكمية', 'Stock')}</th><th>${LX('حد التنبيه', 'Alert at')}</th><th>${LX('حركة', 'Adjust')}</th></tr></thead>
+      <tbody>${shown.map(i => { const st = !i.track_stock ? '' : Number(i.stock_qty) <= 0 ? 'bad' : Number(i.stock_qty) <= Number(i.low_stock) ? 'warn' : 'ok';
+        return `<tr style="border-top:1px solid var(--line)">
+        <td style="padding:10px 8px"><b>${esc(App.L(i, 'name'))}</b>${i.auto_off ? `<div class="small" style="color:var(--bad)">${LX('مخفي لأنه خلص', 'Hidden: out of stock')}</div>` : ''}</td>
+        <td style="text-align:center"><input type="checkbox" data-trk="${i.id}" ${i.track_stock ? 'checked' : ''} ${own ? '' : 'disabled'} style="width:auto"></td>
+        <td style="text-align:center">${i.track_stock ? `<span class="badge ${st}" style="font-size:1rem">${n(i.stock_qty)}</span>` : '<span class="muted">—</span>'}</td>
+        <td style="text-align:center">${i.track_stock ? `<input type="number" min="0" step="1" value="${n(i.low_stock)}" data-low="${i.id}" ${own ? '' : 'disabled'} style="width:72px">` : ''}</td>
+        <td><div class="row" style="gap:6px;justify-content:center;flex-wrap:nowrap"><button class="btn sm" data-adj="receive" data-id="${i.id}">📦 ${LX('استلام', 'Receive')}</button><button class="btn sm ghost" data-adj="waste" data-id="${i.id}" ${i.track_stock ? '' : 'disabled'}>🗑</button><button class="btn sm ghost" data-adj="count" data-id="${i.id}" title="${LX('جرد', 'Count')}">🔢</button></div></td></tr>`; }).join('') || `<tr><td colspan="5" class="empty small">${LX('ما في أصناف', 'No items')}</td></tr>`}</tbody></table></div>
+  </div>
+  <div class="card"><h2 style="margin-top:0">${LX('آخر الحركات', 'Recent movements')}</h2>
+    ${(moves || []).length ? `<div class="stack" style="gap:0">${moves.map(m => `<div class="row spread" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><span>${(RS[m.reason] || ['•'])[0]}</span> <b>${esc(name(m.menu_item_id))}</b> <span class="small muted">· ${LX((RS[m.reason] || [])[1] || m.reason, (RS[m.reason] || [])[2] || m.reason)}${m.note ? ' · ' + esc(m.note) : ''}</span></div>
+      <div class="num"><b dir="ltr" style="color:${Number(m.delta) < 0 ? 'var(--bad)' : 'var(--ok)'}">${Number(m.delta) > 0 ? '+' : ''}${n(m.delta)}</b> <span class="small muted">→ ${n(m.balance)} · ${fmtDT(m.created_at)}</span></div></div>`).join('')}</div>` : `<div class="empty small">${LX('ما في حركات لسا', 'No movements yet')}</div>`}</div>`;
+  $('invQ').oninput = e => { invQ = e.target.value; clearTimeout(window._invT); window._invT = setTimeout(() => { paneInventory().then(() => { const el = $('invQ'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }); }, 350); };
+  $('invLow').onchange = e => { invOnlyLow = e.target.checked; paneInventory(); };
+  document.querySelectorAll('[data-trk]').forEach(c => c.onchange = async () => { const { error } = await sb.rpc('inventory_settings', { p_item: c.dataset.trk, p_track: c.checked, p_low: null }); if (error) App.toast(App.errMsg(error), 'bad'); paneInventory(); });
+  document.querySelectorAll('[data-low]').forEach(c => c.onchange = async () => { const { error } = await sb.rpc('inventory_settings', { p_item: c.dataset.low, p_track: null, p_low: Number(c.value) }); if (error) App.toast(App.errMsg(error), 'bad'); else App.toast('✓', 'ok'); });
+  document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => invAdjust(all.find(i => i.id === b.dataset.id), b.dataset.adj));
+}
+function invAdjust(i, kind) {
+  const title = { receive: LX('استلام كمية', 'Receive stock'), waste: LX('تسجيل تالف', 'Record waste'), count: LX('جرد: الكمية الموجودة فعلياً', 'Count: actual quantity on hand') }[kind];
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="modal-bg" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:50"><div class="card" style="width:min(92vw,380px)">
+    <h2 style="margin-top:0">${title}</h2><div class="muted" style="margin-bottom:10px">${esc(App.L(i, 'name'))}${i.track_stock ? ` · ${LX('الحالي', 'now')} <b class="num">${Number(i.stock_qty)}</b>` : ''}</div>
+    <input type="number" id="ajQ" min="0" step="1" inputmode="decimal" placeholder="${LX('الكمية', 'Quantity')}" style="font-size:1.3rem">
+    <input id="ajN" maxlength="200" placeholder="${LX('ملاحظة (اختياري)', 'Note (optional)')}" style="margin-top:8px">
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="ajC">${t('cancel')}</button><button class="btn primary grow" id="ajS">${t('save')}</button></div></div></div>`;
+  document.body.appendChild(box); const close = () => box.remove();
+  box.querySelector('.modal-bg').onclick = e => { if (e.target.classList.contains('modal-bg')) close(); };
+  $('ajQ').focus(); $('ajC').onclick = close;
+  $('ajS').onclick = async () => {
+    const v = Number($('ajQ').value); if (!($('ajQ').value !== '' && v >= 0)) { $('ajQ').focus(); return; }
+    $('ajS').disabled = true;
+    const { error } = await sb.rpc('inventory_adjust', { p_item: i.id, p_kind: kind, p_qty: v, p_note: $('ajN').value.trim() || null });
+    if (error) { App.toast(App.errMsg(error), 'bad'); $('ajS').disabled = false; return; }
+    close(); App.toast('✓', 'ok'); paneInventory();
+  };
+}
+
+// ---------- loyalty & customers ----------
+let loyQ = '';
+async function paneLoyalty() {
+  $('pane').innerHTML = '<div class="spinner"></div>';
+  const own = role === 'owner';
+  const [{ data: rs }, { data: cust, error }, cps] = await Promise.all([
+    sb.from('restaurants').select('loyalty_stamps_needed,loyalty_min_order,loyalty_reward_kind,loyalty_reward_value,loyalty_reward_days').eq('id', R.id).single(),
+    sb.from('customers').select('*').eq('restaurant_id', R.id).order('last_order_at', { ascending: false }).limit(1000),
+    own ? sb.rpc('list_coupons', { p_restaurant: R.id }) : Promise.resolve({ data: [] })
+  ]);
+  if (tab !== 'loyalty') return;
+  if (error) { $('pane').innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
+  const L = rs || {}, list = cust || [], rew = (cps.data || []).filter(c => c.source === 'loyalty');
+  const repeat = list.filter(c => c.orders_count > 1).length, used = rew.filter(c => Number(c.uses) > 0);
+  const q = loyQ.trim().toLowerCase(), shown = list.filter(c => !q || (String(c.name || '') + ' ' + c.phone).toLowerCase().includes(q)).slice(0, 200);
+  const money = v => App.money(v, R.currency), rwTxt = L.loyalty_reward_kind === 'percent' ? Number(L.loyalty_reward_value) + '%' : money(L.loyalty_reward_value);
+  const stat = (lbl, v) => `<div class="card flat grow" style="min-width:140px"><div class="small muted">${lbl}</div><b style="font-size:1.5rem">${v}</b></div>`;
+  $('pane').innerHTML = `
+  <div class="row wrap" style="gap:10px;margin-bottom:12px">
+    ${stat(LX('العملاء', 'Customers'), list.length)}${stat(LX('رجعوا أكثر من مرة', 'Came back'), list.length ? Math.round(repeat / list.length * 100) + '%' : '—')}
+    ${stat(LX('مكافآت انعطت', 'Rewards issued'), rew.length)}${stat(LX('مكافآت انستخدمت', 'Rewards used'), used.length)}
+  </div>
+  ${own ? `<div class="card"><h2 style="margin-top:0">🎁 ${LX('برنامج الطوابع', 'Stamp card')}</h2>
+    <p class="muted small">${LX('كل طلب مكتمل برقم جوال = نجمة. لما يجمع الزبون العدد المطلوب بياخد كود خصم لمرة وحدة بيطلع له بصفحة طلبه.', 'Every completed order with a phone number earns a star. When the customer collects enough, they get a one-time discount code on their order page.')}</p>
+    <div class="row wrap" style="gap:12px;align-items:end">
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="small">${LX('عدد الطلبات للمكافأة', 'Orders per reward')}</span><input type="number" id="lN" min="2" max="50" value="${L.loyalty_stamps_needed}" style="width:110px"></label>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="small">${LX('أقل مبلغ للطلب', 'Min order')}</span><input type="number" id="lMin" min="0" step="0.1" value="${Number(L.loyalty_min_order)}" style="width:110px"></label>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="small">${LX('نوع المكافأة', 'Reward')}</span><select id="lK" style="width:140px"><option value="amount" ${L.loyalty_reward_kind === 'amount' ? 'selected' : ''}>${LX('مبلغ', 'Amount')} (${R.currency})</option><option value="percent" ${L.loyalty_reward_kind === 'percent' ? 'selected' : ''}>${LX('نسبة', 'Percent')} %</option></select></label>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="small">${LX('قيمة الخصم', 'Value')}</span><input type="number" id="lV" min="0.1" step="0.1" value="${Number(L.loyalty_reward_value)}" style="width:110px"></label>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="small">${LX('صلاحية الكود (يوم)', 'Code valid (days)')}</span><input type="number" id="lD" min="1" max="365" value="${L.loyalty_reward_days}" style="width:110px"></label>
+      <button class="btn primary" id="lSave">${t('save')}</button>
+    </div>
+    <div class="small" style="margin-top:10px;color:var(--brand);font-weight:700">${LX(`الحالي: كل ${L.loyalty_stamps_needed} طلبات = خصم ${rwTxt}`, `Now: every ${L.loyalty_stamps_needed} orders = ${rwTxt} off`)}</div></div>` : ''}
+  <div class="card"><div class="row spread wrap"><h2 style="margin:0">👥 ${LX('العملاء', 'Customers')}</h2>
+      <div class="row" style="gap:8px"><input id="lQ" placeholder="${LX('اسم أو رقم…', 'Name or phone…')}" value="${esc(loyQ)}" style="max-width:200px">${own && list.length ? `<button class="btn sm" id="lCsv">⬇ CSV</button>` : ''}</div></div>
+    <div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse">
+      <thead><tr class="small muted"><th style="text-align:start;padding:8px">${LX('العميل', 'Customer')}</th><th>${LX('طلبات', 'Orders')}</th><th>${LX('صرف', 'Spent')}</th><th>${LX('النجوم', 'Stars')}</th><th>${LX('آخر طلب', 'Last order')}</th><th></th></tr></thead>
+      <tbody>${shown.map(c => `<tr style="border-top:1px solid var(--line)"><td style="padding:9px 8px"><b>${esc(c.name || '—')}</b><div class="small muted"><span dir="ltr">${esc(c.phone)}</span></div></td>
+        <td style="text-align:center">${c.orders_count}</td><td style="text-align:center" class="num">${money(c.total_spent)}</td>
+        <td style="text-align:center">${'★'.repeat(Math.min(c.stamps, 10))}<span class="small muted"> ${c.stamps}/${L.loyalty_stamps_needed}</span>${c.rewards_earned ? ` <span class="badge ok">🎁 ${c.rewards_earned}</span>` : ''}</td>
+        <td style="text-align:center" class="small">${fmtDT(c.last_order_at)}</td>
+        <td><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}">💬</a></td></tr>`).join('') || `<tr><td colspan="6" class="empty small">${LX('لسا ما في عملاء. بيظهروا هون بعد أول طلب مكتمل برقم جوال.', 'No customers yet. They appear after their first completed order with a phone number.')}</td></tr>`}</tbody></table></div></div>`;
+  $('lQ').oninput = e => { loyQ = e.target.value; clearTimeout(window._lqT); window._lqT = setTimeout(() => paneLoyalty().then(() => { const el = $('lQ'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }), 350); };
+  if ($('lSave')) $('lSave').onclick = async () => {
+    const v = { loyalty_stamps_needed: +$('lN').value, loyalty_min_order: +$('lMin').value || 0, loyalty_reward_kind: $('lK').value, loyalty_reward_value: +$('lV').value, loyalty_reward_days: +$('lD').value };
+    if (!(v.loyalty_stamps_needed >= 2 && v.loyalty_stamps_needed <= 50 && v.loyalty_reward_value > 0 && v.loyalty_reward_days >= 1 && (v.loyalty_reward_kind !== 'percent' || v.loyalty_reward_value <= 100))) { App.toast(LX('تأكد من القيم', 'Check the values'), 'bad'); return; }
+    const { error } = await sb.from('restaurants').update(v).eq('id', R.id);
+    if (error) { App.toast(App.errMsg(error), 'bad'); return; } App.toast('✓', 'ok'); paneLoyalty();
+  };
+  if ($('lCsv')) $('lCsv').onclick = () => {
+    const rows = [['name', 'phone', 'orders', 'spent', 'stars', 'rewards', 'first_order', 'last_order']].concat(list.map(c => [c.name || '', c.phone, c.orders_count, c.total_spent, c.stamps, c.rewards_earned, c.first_order_at, c.last_order_at]));
+    const csv = '\ufeff' + rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `customers-${R.slug}.csv`; a.click();
+  };
+}
+function waNum(p) { let ph = String(p || '').replace(/[^\d+]/g, ''); if (ph.startsWith('+')) return ph.slice(1); if (ph.startsWith('00')) return ph.slice(2); const cc = { OMR: '968', AED: '971', SAR: '966', QAR: '974', KWD: '965', BHD: '973', JOD: '962' }[R.currency]; return cc && !ph.startsWith(cc) ? cc + ph.replace(/^0+/, '') : ph; }
 
 // ---------- services ----------
 function paneServices() {

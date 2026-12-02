@@ -1,6 +1,6 @@
 // Strings for platform services: tables, pickup, e-menu, POS, services
 Object.assign(I18N.ar, {
-  tab_tables: 'الطاولات', tab_services: 'خدماتي', tab_pos: 'نقطة البيع',
+  tab_tables: 'الطاولات', tab_services: 'خدماتي', tab_pos: 'نقطة البيع', tab_inventory: 'المخزون', tab_loyalty: 'الولاء',
   svc_drive_thru: 'درايف ثرو', svc_tables: 'طلبات الطاولات', svc_pickup: 'الاستلام من المحل', svc_emenu: 'المنيو الإلكتروني',
   svc_pos: 'نقطة البيع POS', svc_kds: 'شاشة المطبخ', svc_inventory: 'المخزون', svc_loyalty: 'الولاء والعملاء',
   svc_active_until: 'مفعّلة حتى {d}', svc_active: 'مفعّلة', svc_inactive: 'غير مفعّلة', svc_request: 'اطلب التفعيل',
@@ -12,7 +12,7 @@ Object.assign(I18N.ar, {
   table: 'طاولة', pickup: 'استلام', counter: 'كاونتر', car: 'سيارة'
 });
 Object.assign(I18N.en, {
-  tab_tables: 'Tables', tab_services: 'My services', tab_pos: 'POS',
+  tab_tables: 'Tables', tab_services: 'My services', tab_pos: 'POS', tab_inventory: 'Inventory', tab_loyalty: 'Loyalty',
   svc_drive_thru: 'Drive-thru', svc_tables: 'Table ordering', svc_pickup: 'Pickup', svc_emenu: 'E-menu',
   svc_pos: 'POS', svc_kds: 'Kitchen display', svc_inventory: 'Inventory', svc_loyalty: 'Loyalty',
   svc_active_until: 'Active until {d}', svc_active: 'Active', svc_inactive: 'Not active', svc_request: 'Request activation',

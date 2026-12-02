@@ -50,7 +50,7 @@ const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 const qs = new URLSearchParams(location.search);
 const orderId = qs.get('id') || location.pathname.split('/').filter(Boolean)[1];
 const token = qs.get('t');
-let O = null, offset = 0, lastStatus = null, timer = null, verifying = false, payState = null;
+let LOY = null, loyFor = null, O = null, offset = 0, lastStatus = null, timer = null, verifying = false, payState = null;
 
 async function fetchOrder() {
   const { data, error } = await sb.rpc('get_order', { p_order: orderId, p_token: token });
@@ -64,6 +64,7 @@ async function fetchOrder() {
     else if (v.data) payState = v.data.gateway_status || 'unpaid';
   }
   if (lastStatus && lastStatus !== O.status && O.status === 'ready') notifyReady();
+  if (loyFor !== O.status) { loyFor = O.status; const lr = await sb.rpc('order_loyalty', { p_order: orderId, p_token: token }); LOY = lr && !lr.error ? lr.data : null; }
   lastStatus = O.status;
   if (document.activeElement && document.activeElement.id === 'spot') return; // don't wipe typing
   render();
@@ -104,6 +105,22 @@ function ring(left, total) {
     <div class="lbl"><div>${left > 0 ? `<div style="font-size:2.6rem;font-weight:700;line-height:1" class="num">${left}</div><div class="small">${t('minutes')}</div>` : `<div style="font-weight:700">${t('ready_soon')}</div>`}</div></div></div>`;
 }
 
+function loyaltyHTML(o) {
+  const L = LOY; if (!L) return '';
+  const LX = (a, b) => (App.lang === 'ar' ? a : b);
+  const rw = v => L.reward_kind === 'percent' ? Number(v) + '%' : App.money(v, L.currency);
+  const dots = Array.from({ length: L.needed }, (_, i) => `<span style="width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;font-size:15px;${i < L.stamps ? 'background:var(--brand);color:#fff' : 'border:2px dashed var(--line);color:var(--muted)'}">${i < L.stamps ? '★' : i + 1}</span>`).join('');
+  return `<div class="card flat" style="margin-top:14px;text-align:center">
+    <div style="font-weight:700">🎁 ${LX('بطاقة الولاء', 'Loyalty card')}</div>
+    <div class="small muted" style="margin:2px 0 10px">${LX(`كل ${L.needed} طلبات = خصم ${rw(L.reward_value)}`, `Every ${L.needed} orders = ${rw(L.reward_value)} off`)}${Number(L.min_order) ? LX(` (للطلب من ${App.money(L.min_order, L.currency)})`, ` (orders from ${App.money(L.min_order, L.currency)})`) : ''}</div>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${dots}</div>
+    ${o.status !== 'completed' ? `<div class="small muted" style="margin-top:8px">${LX('بتنحسب النجمة لما يكتمل الطلب', 'Your star is added when the order is completed')}</div>` : ''}
+    ${(L.rewards || []).map(x => `<div style="margin-top:12px;background:var(--ok-soft);border-radius:12px;padding:10px"><div class="small">${LX('عندك مكافأة! استخدم الكود بطلبك الجاي:', 'You earned a reward! Use this code on your next order:')}</div>
+      <div style="font-size:1.5rem;font-weight:800;letter-spacing:.12em;margin:4px 0" dir="ltr">${esc(x.code)}</div><div class="small">${rw(x.value)} · ${LX('صالح لغاية', 'valid until')} ${new Date(x.ends_at).toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'medium' })}</div>
+      <button class="btn sm" style="margin-top:6px" data-copy="${esc(x.code)}">📋 ${LX('نسخ', 'Copy')}</button></div>`).join('')}
+  </div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); App.toast('✓', 'ok'); } });
 function render() {
   const o = O, r = o.restaurant;
   document.title = t('track_title') + ' #' + o.order_number;
@@ -149,6 +166,7 @@ function render() {
       ${o.payment_method === 'cash' && o.payment_status !== 'paid' && !o.check_open ? `<div class="small" style="color:var(--warn)">💵 ${isCar ? t('pay_cash_note') : o.order_type === 'table' ? LX('بتدفع كاش للموظف أو على الكاونتر.', 'Pay cash to the staff or at the counter.') : LX('بتدفع كاش لما تستلم طلبك من الكاونتر.', 'Pay cash when you pick up at the counter.')}</div>` : ''}
       ${o.card_last4 ? `<div class="small muted">${t('paid_card')} •••• ${esc(o.card_last4)}${o.payment_mode === 'test' ? ' (TEST)' : ''}</div>` : ''}
     </div>
+    ${loyaltyHTML(o)}
     <p class="small muted" style="text-align:center;margin-top:16px">${t('save_link')}</p>
     ${o.check_open && o.table_id ? `<a class="btn primary block lg" href="/r/${esc(r.slug)}?t=${esc(o.table_id)}">＋ ${LX('اطلب كمان على نفس الطاولة', 'Order more for this table')}</a>` : ''}
     ${['completed', 'cancelled'].includes(o.status) ? `<a class="btn block lg" href="/r/${esc(r.slug)}">${t('new_order')}</a>` : ''}`;
