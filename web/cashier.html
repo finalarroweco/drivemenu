@@ -76,6 +76,7 @@
 <script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
+<script src="/assets/pinpad.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let R = null, orders = [], adj = {}, seen = new Set(), soundOn = false, audioCtx = null, channel = null, firstLoad = true;
@@ -229,7 +230,11 @@ document.addEventListener('click', async e => {
   if (act === 'cancel') { reason = prompt(t('cancel_reason')); if (reason === null) return; }
   b.disabled = true;
   const minutes = (act === 'accept' || act === 'set_time') ? (adj[id] ?? null) : null;
-  const { error } = await sb.rpc('staff_update_order', { p_order: id, p_action: act, p_minutes: minutes, p_reason: reason });
+  let { error } = await sb.rpc('staff_update_order', { p_order: id, p_action: act, p_minutes: minutes, p_reason: reason });
+  if (error && /MANAGER_REQUIRED/.test(error.message)) { // PINs on: cancelling an accepted or paid order needs a manager
+    const ap = await PinPad.approve(R.id, LX('إلغاء طلب', 'Cancel an order'));
+    if (ap) ({ error } = await sb.rpc('staff_update_order', { p_order: id, p_action: act, p_minutes: minutes, p_reason: reason, p_auth: { approval: ap } }));
+  }
   if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
   delete adj[id]; fetchOrders();
 });

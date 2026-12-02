@@ -1,7 +1,7 @@
 // DriveMenu service worker: installable app + notifications.
 // The POS screen and the static files it needs are cached so selling keeps working without internet. API/data is never cached here.
-const CACHE = 'dm-pos-v1';
-const POS_FILES = ['/pos', '/assets/app.css', '/assets/config.js', '/assets/i18n.js', '/assets/i18n-extra.js', '/assets/i18n-platform.js', '/assets/common.js', '/assets/pwa.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'];
+const CACHE = 'dm-pos-v2';
+const POS_FILES = ['/pos', '/assets/app.css', '/assets/config.js', '/assets/i18n.js', '/assets/i18n-extra.js', '/assets/i18n-platform.js', '/assets/common.js', '/assets/pwa.js', '/assets/pinpad.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'];
 const OFFLINE_HTML = '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DriveMenu</title>' +
   '<body style="font-family:system-ui,sans-serif;background:#FBF7F2;color:#1C1A17;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">' +
   '<div><div style="font-size:48px">📡</div><h2>لا يوجد اتصال بالإنترنت</h2><p>No internet connection</p>' +

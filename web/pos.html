@@ -91,6 +91,7 @@
   <select id="rSel" class="hidden"></select>
   <div class="grow"></div>
   <span class="chip-shift hidden" id="shiftChip"></span>
+  <button class="btn sm hidden" id="opChip"></button>
   <button class="btn sm hidden" id="oqChip" style="background:#FEF3C7;border-color:#F59E0B;color:#92400E"></button>
   <button class="btn sm hidden" id="btnUnpaid">💵 <span data-x="unpaid_orders"></span> <b id="unpaidN">0</b></button>
   <button class="btn sm hidden" id="btnClose">🔒 <span data-x="close_shift"></span></button>
@@ -107,6 +108,7 @@
 <script src="/assets/i18n-platform.js"></script>
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
+<script src="/assets/pinpad.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 const X = {
@@ -173,6 +175,9 @@ async function init() {
   cats = c.data || []; items = m.data || [];
   const tb = await sb.from('restaurant_tables').select('*').eq('restaurant_id', R.id).eq('is_active', true).order('sort_order').order('created_at');
   tables = tb.data || [];
+  OP = readOp();
+  if (R.pos_pin_required && !OP) await lockScreen();
+  renderOp(); startAutolock();
   await loadShift();
   saveCache(); syncQueue(); setInterval(syncQueue, 20000);
   let tmr = null;
@@ -204,7 +209,7 @@ function renderOpen() {
     <button class="btn primary lg block" type="submit" style="margin-top:12px">${x('open')}</button></form></div>`;
   $('fOpen').onsubmit = async e => {
     e.preventDefault();
-    const { data, error } = await sb.rpc('pos_open_shift', { p_restaurant: R.id, p_opening_cash: Number(e.target.cash.value || 0) });
+    const { data, error } = await rpcA('pos_open_shift', { p_restaurant: R.id, p_opening_cash: Number(e.target.cash.value || 0) });
     if (error) { App.toast(App.errMsg(error), 'bad'); return; }
     shift = data; await loadChecks(); showView(); loadUnpaid();
   };
@@ -269,6 +274,8 @@ function offlineBoot() {
   $('rName').textContent = App.L(R, 'name');
   netBanner();
   if (!shift) { $('root').innerHTML = `<div class="center"><div class="card" style="text-align:center"><h2>📡</h2><p>${LX('لازم تفتح الوردية وانت متصل بالإنترنت.', 'Open the shift while online.')}</p><button class="btn primary" onclick="location.reload()">↻</button></div></div>`; return; }
+  OP = readOp(); renderOp();
+  if (R.pos_pin_required && !OP) { $('root').innerHTML = `<div class="center"><div class="card" style="text-align:center"><h2>🔒📡</h2><p>${LX('الدخول برمز الموظف بده إنترنت.', 'Signing in with a staff PIN needs internet.')}</p><button class="btn primary" onclick="location.reload()">↻</button></div></div>`; return; }
   view = 'sale'; renderChip(); showView(); renderQ();
   setInterval(() => { if (navigator.onLine) location.reload(); }, 30000);
 }
@@ -321,6 +328,53 @@ function netBanner() {
 }
 window.addEventListener('offline', netBanner);
 window.addEventListener('online', () => { netBanner(); syncQueue(); });
+// ---------- staff PIN, manager approval ----------
+let OP = null; // { token, staff: { id, name, role } }
+const opKey = () => 'pos-op-' + R.id;
+function readOp() { try { return JSON.parse(sessionStorage.getItem(opKey()) || 'null'); } catch (e) { return null; } }
+function saveOp() { try { OP ? sessionStorage.setItem(opKey(), JSON.stringify(OP)) : sessionStorage.removeItem(opKey()); } catch (e) {} }
+function renderOp() {
+  const on = !!(R && R.pos_pin_required && OP);
+  $('opChip').classList.toggle('hidden', !on);
+  if (on) $('opChip').innerHTML = `${OP.staff.role === 'manager' ? '⭐' : '👤'} ${esc(OP.staff.name)} · 🔒`;
+}
+let locking = null;
+function lockScreen() {
+  if (!R.pos_pin_required) return Promise.resolve(false);
+  if (locking) return locking;
+  locking = PinPad.ask({ full: true, cancel: false, title: '🔒 ' + esc(App.L(R, 'name')), sub: LX('أدخل رمز الموظف', 'Enter your staff PIN'),
+    check: async pin => {
+      const { data, error } = await sb.rpc('pos_login', { p_restaurant: R.id, p_pin: pin });
+      if (error) return isNetErr(error) ? LX('ما في إنترنت', 'No internet') : App.errMsg(error);
+      if (!data || !data.ok) return LX('الرمز غلط', 'Wrong PIN');
+      OP = { token: data.token, staff: data.staff }; saveOp(); return true;
+    } }).then(() => { locking = null; renderOp(); lastAct = Date.now(); return true; });
+  return locking;
+}
+async function lockNow() {
+  if (OP) { const tok = OP.token; OP = null; saveOp(); renderOp(); sb.rpc('pos_logout', { p_token: tok }); }
+  closeModal(); await lockScreen();
+}
+$('opChip').onclick = lockNow;
+let lastAct = Date.now();
+function startAutolock() {
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, true));
+  setInterval(() => { const m = Number(R.pos_autolock_min || 0); if (R.pos_pin_required && m && OP && navigator.onLine && Date.now() - lastAct > m * 60000 && !locking) lockNow(); }, 15000);
+}
+const APPROVE_WHAT = { pos_create_order: ['خصم على الطلب', 'Discount on this sale'], check_pay: ['خصم على الفاتورة', 'Discount on this bill'], check_update_item: ['حذف صنف انبعت للمطبخ', 'Void an item already sent to the kitchen'], pos_close_shift: ['إقفال الوردية', 'Close the shift'] };
+// calls a POS function with the staff session; asks for the PIN or a manager approval when the server needs it
+async function rpcA(name, args, approval) {
+  const auth = { token: OP ? OP.token : null }; if (approval) auth.approval = approval;
+  const a = name === 'pos_create_order' ? { ...args, p_meta: { ...args.p_meta, auth } } : { ...args, p_auth: auth };
+  const res = await sb.rpc(name, a);
+  const m = (res.error && res.error.message) || '';
+  if (/PIN_REQUIRED/.test(m)) { OP = null; saveOp(); renderOp(); await lockScreen(); return rpcA(name, args, approval); }
+  if (/MANAGER_REQUIRED/.test(m) && !approval) {
+    const w = APPROVE_WHAT[name], ap = await PinPad.approve(R.id, w ? LX(w[0], w[1]) : null);
+    if (ap) return rpcA(name, args, ap);
+  }
+  return res;
+}
 function extras(i, opts) { let s = 0; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) s += Number(c.price || 0); })); return s; }
 function optLabel(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); const k = {}, ord = []; out.forEach(n => { if (!k[n]) { k[n] = 0; ord.push(n); } k[n]++; }); return ord.map(n => (k[n] > 1 ? k[n] + '× ' : '') + n).join(' · '); }
 function addLine(i, opts) {
@@ -392,7 +446,7 @@ function renderTables() {
   };
 }
 async function newCheck(tableId, label) {
-  const { data, error } = await sb.rpc('check_open', { p_restaurant: R.id, p_table: tableId, p_label: label || null, p_name: null, p_guests: null });
+  const { data, error } = await rpcA('check_open', { p_restaurant: R.id, p_table: tableId, p_label: label || null, p_name: null, p_guests: null });
   if (error) { App.toast(App.errMsg(error), 'bad'); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   await loadChecks(); curCheck = data; renderCheck();
 }
@@ -455,20 +509,20 @@ async function addToCheck(i, opts) {
   const k = curK(); if (!k) return;
   const same = k.order_items.find(z => !z.sent_at && !z.voided && z.menu_item_id === i.id && JSON.stringify((z.options || []).map(o => App.L(o, 'name'))) === JSON.stringify(optArr(i, opts)));
   if (same) { await updItem(same.id, same.qty + 1); return; }
-  const { error } = await sb.rpc('check_add_items', { p_order: k.id, p_items: [{ id: i.id, qty: 1, options: opts }] });
+  const { error } = await rpcA('check_add_items', { p_order: k.id, p_items: [{ id: i.id, qty: 1, options: opts }] });
   if (error) { App.toast(App.errMsg(error), 'bad'); return; }
   await loadChecks(); renderCheck();
 }
 function optArr(i, opts) { const out = []; (i.options || []).forEach(g => (opts[g.id] || []).forEach(cid => { const c = (g.choices || []).find(z => z.id === cid); if (c) out.push(App.L(c, 'name')); })); return out; }
 async function updItem(id, n) {
-  const { error } = await sb.rpc('check_update_item', { p_item: id, p_qty: n });
+  const { error } = await rpcA('check_update_item', { p_item: id, p_qty: n });
   if (error) { App.toast(App.errMsg(error), 'bad'); return; }
   await loadChecks(); renderCheck();
 }
 async function sendCheck() {
   const k = curK(); const unsent = k.order_items.filter(i => !i.voided && !i.sent_at);
   $('ckSend').disabled = true;
-  const { error } = await sb.rpc('check_send', { p_order: k.id });
+  const { error } = await rpcA('check_send', { p_order: k.id });
   if (error) { App.toast(App.errMsg(error), 'bad'); renderCheck(); return; }
   if (printKitchen) printDoc(kitchenHTML(k, unsent));
   App.toast('🔥 ' + x('sent'), 'ok');
@@ -476,7 +530,7 @@ async function sendCheck() {
 }
 async function payCheck(method, tendered) {
   const k = curK(); const live = k.order_items.filter(i => !i.voided);
-  const { data, error } = await sb.rpc('check_pay', { p_order: k.id, p_method: method, p_tendered: method === 'cash' ? tendered : null, p_discount: Number(checkDisc) || 0 });
+  const { data, error } = await rpcA('check_pay', { p_order: k.id, p_method: method, p_tendered: method === 'cash' ? tendered : null, p_discount: Number(checkDisc) || 0 });
   if (error) { App.toast(App.errMsg(error), 'bad'); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   const sale = { ...data, method, lines: live.map(i => ({ name: App.L(i, 'name'), opts: optsPlain(i.options), qty: i.qty, total: Number(i.line_total) })), customer_name: k.check_name || k.customer_name };
   checkDisc = 0; curCheck = null;
@@ -560,9 +614,11 @@ async function submitSale(method, tendered) {
   const T = totals();
   const payload = { p_restaurant: R.id, p_items: cart.map(l => ({ id: l.item.id, qty: l.qty, options: l.opts })),
     p_meta: { payment_method: method, tendered: method === 'cash' ? tendered : null, table_label: meta.table_label, customer_name: meta.customer_name, customer_phone: meta.customer_phone || null, discount: T.disc, send_to_kitchen: meta.send_to_kitchen } };
+  if (R.pos_pin_required && !navigator.onLine && T.disc > 0 && !(OP && OP.staff.role === 'manager')) { App.toast(LX('الخصم بدون إنترنت بس للمدير', 'Offline discounts need a manager on shift'), 'bad'); return; }
+  payload.p_meta.auth = { token: OP ? OP.token : null };
   payload.p_meta.client_ref = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
   document.querySelectorAll('.paybtns .btn').forEach(b => b.disabled = true);
-  let { data, error } = navigator.onLine ? await sb.rpc('pos_create_order', payload) : { data: null, error: { message: 'offline' } };
+  let { data, error } = navigator.onLine ? await rpcA('pos_create_order', payload) : { data: null, error: { message: 'offline' } };
   if (error && isNetErr(error)) { data = queueSale(payload, T, method, tendered); error = null; }
   if (error) { App.toast(App.errMsg(error), 'bad'); renderCart(); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   const sale = { ...data, method, lines: cart.map(l => ({ name: App.L(l.item, 'name'), opts: optLabel(l.item, l.opts), qty: l.qty, total: l.unit * l.qty })), table_label: meta.table_label, customer_name: meta.customer_name };
@@ -577,7 +633,7 @@ function receiptHTML(s) {
   const rate = Number(R.vat_rate || 0);
   return `<div class="rc"><div class="c b l">${esc(App.L(R, 'name'))}</div>${R.phone ? `<div class="c">${esc(R.phone)}</div>` : ''}${R.vat_number ? `<div class="c">${x('vat_no')}: ${esc(R.vat_number)}</div>` : ''}
     <div class="hr"></div><div class="row2"><span>${x('order_no')} <b>#${s.order_number}</b></span><span>${d}</span></div>
-    ${s.table_label ? `<div>${x('table')}: <b>${esc(s.table_label)}</b></div>` : ''}${s.customer_name ? `<div>${esc(s.customer_name)}</div>` : ''}
+    ${s.table_label ? `<div>${x('table')}: <b>${esc(s.table_label)}</b></div>` : ''}${s.customer_name ? `<div>${esc(s.customer_name)}</div>` : ''}${OP && R.pos_pin_required ? `<div>${LX('الكاشير', 'Cashier')}: ${esc(OP.staff.name)}</div>` : ''}
     <div class="hr"></div>${s.lines.map(l => `<div class="row2"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<br><small>${esc(l.opts)}</small>` : ''}</span><span>${money(l.total)}</span></div>`).join('')}
     <div class="hr"></div>${Number(s.discount) ? `<div class="row2"><span>${x('subtotal')}</span><span>${money(s.subtotal)}</span></div><div class="row2"><span>${x('discount')}</span><span>−${money(s.discount)}</span></div>` : ''}
     <div class="row2 b l"><span>${x('total')}</span><span>${money(s.total)}</span></div>
@@ -616,7 +672,7 @@ $('btnUnpaid').onclick = () => {
     <button class="btn block" style="margin-top:12px" id="uc">${x('cancel')}</button>`);
   $('uc').onclick = closeModal;
   const collect = async (id, method, tendered) => {
-    const { error } = await sb.rpc('pos_collect_order', { p_order: id, p_method: method, p_tendered: tendered ?? null });
+    const { error } = await rpcA('pos_collect_order', { p_order: id, p_method: method, p_tendered: tendered ?? null });
     if (error) { App.toast(App.errMsg(error), 'bad'); return; }
     App.toast(x('paid_ok'), 'ok'); await loadUnpaid(); refreshShift(); $('btnUnpaid').onclick();
   };
@@ -653,7 +709,7 @@ $('btnClose').onclick = async () => {
   $('zc').onclick = closeModal;
   $('za').onclick = async () => {
     $('za').disabled = true;
-    const { data, error } = await sb.rpc('pos_close_shift', { p_shift: s.id, p_closing_cash: Number($('cnt').value) || 0, p_note: $('cnote').value || null });
+    const { data, error } = await rpcA('pos_close_shift', { p_shift: s.id, p_closing_cash: Number($('cnt').value) || 0, p_note: $('cnote').value || null });
     if (error) { App.toast(App.errMsg(error), 'bad'); $('za').disabled = false; return; }
     modal(`<h2 style="margin:0 0 10px">✅ ${x('z_report')}</h2><div style="background:#F7F5F1;border-radius:12px;padding:10px;display:flex;justify-content:center"><div style="background:#fff"><style>${RC_CSS.replace(/body\{[^}]*\}/, '')}</style>${zHTML(data)}</div></div>
       <div class="row" style="margin-top:12px"><button class="btn lg" id="zp">🖨 ${x('print')}</button><button class="btn primary lg grow" id="zd">OK</button></div>`);

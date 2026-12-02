@@ -58,6 +58,10 @@
         RESTAURANT_CLOSED: 'closed_msg', RESTAURANT_SUSPENDED: 'suspended_msg', NOT_ALLOWED: 'not_admin', CARD_DECLINED: 'card_declined', USER_NOT_FOUND: 'user_not_found',
         CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
+      if (m.includes('MANAGER_REQUIRED')) return lang === 'ar' ? 'هالعملية بدها موافقة المدير' : 'This needs a manager approval';
+      if (m.includes('TOO_MANY_ATTEMPTS')) return lang === 'ar' ? 'محاولات كثيرة غلط، استنى 5 دقايق' : 'Too many wrong PINs, wait 5 minutes';
+      if (m.includes('PIN_TAKEN')) return lang === 'ar' ? 'هالرمز مستخدم لموظف تاني' : 'This PIN is used by another staff member';
+      if (m.includes('BAD_PIN_FORMAT')) return lang === 'ar' ? 'الرمز لازم يكون من 4 إلى 6 أرقام' : 'PIN must be 4–6 digits';
       if (m.includes('OUT_OF_STOCK')) return (lang === 'ar' ? 'خلصت الكمية: ' : 'Sold out: ') + (m.split('OUT_OF_STOCK:')[1] || '').split('\n')[0];
       if (m.includes('SERVICE_INACTIVE')) return lang === 'ar' ? 'هالخدمة مش مفعّلة لهالمحل' : 'This service is not active for this restaurant';
       if (m.includes('PIECES_COUNT')) return lang === 'ar' ? 'عدد القطع لازم يطابق حجم البوكس' : 'Pick exactly the number of pieces in the box';
