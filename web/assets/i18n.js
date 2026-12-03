@@ -17,7 +17,7 @@ window.I18N = {
     check_email: 'تم إنشاء الحساب. إذا طُلب منك، أكّد بريدك الإلكتروني ثم سجّل الدخول.',
     for_restaurants: 'للمطاعم',
     // dashboard
-    dashboard: 'لوحة التحكم', cashier_screen: 'شاشة الكاش',
+    dashboard: 'لوحة التحكم', cashier_screen: 'شاشة الكاشير',
     my_restaurants: 'مطاعمي', new_restaurant: 'مطعم جديد', create: 'إنشاء', save: 'حفظ', cancel: 'إلغاء',
     delete: 'حذف', edit: 'تعديل', add: 'إضافة', close: 'إغلاق',
     name_ar: 'الاسم بالعربي', name_en: 'الاسم بالإنجليزي', slug: 'رابط المطعم (حروف إنجليزية)',
