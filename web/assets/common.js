@@ -59,6 +59,8 @@
         CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
       if (m.includes('MANAGER_REQUIRED')) return lang === 'ar' ? 'هالعملية بدها موافقة المدير' : 'This needs a manager approval';
+      if (m.includes('REQUEST_LIMIT')) return lang === 'ar' ? 'أرسلت طلبات كثير، جرّب بعد شوي' : 'Too many requests, try again later';
+      if (m.includes('SERVICE_ALREADY_ACTIVE')) return lang === 'ar' ? 'الخدمة مفعّلة عندك' : 'This service is already active';
       if (m.includes('TOO_MANY_ATTEMPTS')) return lang === 'ar' ? 'محاولات كثيرة غلط، استنى 5 دقايق' : 'Too many wrong PINs, wait 5 minutes';
       if (m.includes('PIN_TAKEN')) return lang === 'ar' ? 'هالرمز مستخدم لموظف تاني' : 'This PIN is used by another staff member';
       if (m.includes('BAD_PIN_FORMAT')) return lang === 'ar' ? 'الرمز لازم يكون من 4 إلى 6 أرقام' : 'PIN must be 4–6 digits';

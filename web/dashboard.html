@@ -749,12 +749,52 @@ async function paneLoyalty() {
 function waNum(p) { let ph = String(p || '').replace(/[^\d+]/g, ''); if (ph.startsWith('+')) return ph.slice(1); if (ph.startsWith('00')) return ph.slice(2); const cc = { OMR: '968', AED: '971', SAR: '966', QAR: '974', KWD: '965', BHD: '973', JOD: '962' }[R.currency]; return cc && !ph.startsWith(cc) ? cc + ph.replace(/^0+/, '') : ph; }
 
 // ---------- services ----------
-function paneServices() {
+const SVC_PRICE = { drive_thru: 200, tables: 150, pickup: 100, emenu: 100, pos: 350, kds: 100, inventory: 150, loyalty: 120 };
+async function paneServices() {
   const fmt = d => new Date(d).toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'medium' });
-  $('pane').innerHTML = `<div class="card"><h2>${t('tab_services')}</h2><div class="stack">${SERVICES.map(s => {
-    const row = SVR.find(x => x.service === s), on = SV.has(s);
-    return `<div class="row spread wrap" style="padding:12px 0;border-bottom:1px solid var(--line)"><div><b>${t('svc_' + s)}</b><div class="small ${on ? '' : 'muted'}">${on ? (row && row.until ? t('svc_active_until').replace('{d}', fmt(row.until)) : t('svc_active')) : t('svc_inactive')}</div></div>
-      ${on ? '<span class="badge ok">✓</span>' : `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/96877455995?text=${encodeURIComponent(t('svc_request') + ': ' + t('svc_' + s) + ' · ' + R.slug)}">${t('svc_request')}</a>`}</div>`; }).join('')}</div></div>`;
+  $('pane').innerHTML = '<div class="spinner"></div>';
+  const { data: reqs } = await sb.from('service_requests').select('id,service,status,created_at').eq('restaurant_id', R.id).eq('status', 'new');
+  const pending = new Map((reqs || []).map(x => [x.service, x]));
+  const own = role === 'owner';
+  $('pane').innerHTML = `<div class="card"><h2>${t('tab_services')}</h2>
+    <p class="muted small" style="margin:4px 0 8px">${LX('اطلب أي خدمة جديدة من هون، وبنتواصل معك لتفعيلها.', 'Ask for any new service here and we will contact you to turn it on.')}</p>
+    <div class="stack">${SERVICES.map(s => {
+    const row = SVR.find(x => x.service === s), on = SV.has(s), pq = pending.get(s);
+    const right = on ? '<span class="badge ok">✓</span>'
+      : pq ? `<span class="badge warn">✓ ${LX('تم إرسال الطلب', 'Request sent')}</span>`
+      : own ? `<button class="btn sm primary" data-req="${s}">${LX('اطلب الخدمة', 'Request')}</button>`
+      : `<span class="small muted">${LX('المالك يقدر يطلبها', 'The owner can request it')}</span>`;
+    return `<div class="row spread wrap" style="padding:12px 0;border-bottom:1px solid var(--line);gap:10px"><div><b>${t('svc_' + s)}</b><div class="small ${on ? '' : 'muted'}">${on ? (row && row.until ? t('svc_active_until').replace('{d}', fmt(row.until)) : t('svc_active')) : pq ? LX('طلبك وصلنا يوم ', 'We got your request on ') + fmt(pq.created_at) : `${t('svc_inactive')} · <span class="num">${SVC_PRICE[s]}</span> ${LX('ر.ع / سنة', 'OMR / year')}`}</div></div>${right}</div>`; }).join('')}</div></div>`;
+  document.querySelectorAll('[data-req]').forEach(b => b.onclick = () => openServiceRequest(b.dataset.req));
+}
+function openServiceRequest(s) {
+  let name = ''; try { name = localStorage.getItem('dm-contact-name') || ''; } catch (e) {}
+  openModal(`<div class="row spread"><h2 style="margin:0">${LX('طلب خدمة', 'Request a service')}</h2><button class="btn ghost sm" id="srX" aria-label="close">✕</button></div>
+    <div style="margin:14px 0;padding:14px;border-radius:14px;background:var(--brand-soft)"><b style="font-size:1.1rem">${t('svc_' + s)}</b><div class="small" style="margin-top:4px"><span class="num">${SVC_PRICE[s]}</span> ${LX('ر.ع / سنة', 'OMR / year')} · ${esc(App.L(R, 'name'))}</div></div>
+    <form id="srF" class="stack">
+      <label class="field"><span>${LX('اسمك', 'Your name')}</span><input id="srName" required maxlength="60" value="${esc(name)}" autocomplete="name"></label>
+      <label class="field"><span>${LX('رقم الجوال (واتساب)', 'Mobile (WhatsApp)')}</span><input id="srPhone" required type="tel" inputmode="tel" dir="ltr" maxlength="20" value="${esc(R.phone || '')}" autocomplete="tel"></label>
+      <label class="field"><span>${LX('ملاحظة', 'Note')} <span class="muted small">(${LX('اختياري', 'optional')})</span></span><textarea id="srNote" rows="3" maxlength="500" placeholder="${LX('مثال: عدد الطاولات، عدد الأجهزة، وقت مناسب للتواصل…', 'e.g. number of tables or devices, a good time to call…')}"></textarea></label>
+      <button class="btn primary block lg" id="srSend" type="submit">${LX('أرسل الطلب', 'Send request')}</button>
+    </form>`);
+  $('srX').onclick = closeModal;
+  $('srF').onsubmit = async e => {
+    e.preventDefault();
+    const nm = $('srName').value.trim(), ph = $('srPhone').value.trim();
+    if (ph.replace(/\D/g, '').length < 7) { App.toast(LX('اكتب رقم جوال صحيح', 'Enter a valid mobile number'), 'bad'); return; }
+    $('srSend').disabled = true;
+    const { data: id, error } = await sb.rpc('request_service', { p_restaurant: R.id, p_service: s, p_name: nm, p_phone: ph, p_note: $('srNote').value });
+    if (error) { $('srSend').disabled = false; App.toast(App.errMsg(error), 'bad'); return; }
+    try { localStorage.setItem('dm-contact-name', nm); } catch (x) {}
+    sb.functions.invoke('service-request', { body: { request_id: id } }).catch(() => {});
+    $('modal').innerHTML = `<div style="text-align:center;padding:10px 4px">
+      <div style="width:76px;height:76px;margin:6px auto 14px;border-radius:50%;background:var(--ok-soft, #E3F3E8);color:var(--ok, #1F8A4C);display:grid;place-items:center;font-size:38px;font-weight:800">✓</div>
+      <h2 style="margin:0 0 8px">${LX('تم إرسال طلبك', 'Your request was sent')}</h2>
+      <p class="muted" style="margin:0 0 6px">${LX('طلب', 'Request for')} <b>${t('svc_' + s)}</b> ${LX('وصلنا.', 'reached us.')}</p>
+      <p class="muted" style="margin:0 0 18px">${LX('بنتواصل معك على', 'We will contact you on')} <b dir="ltr">${esc(ph)}</b> ${LX('خلال 24 ساعة.', 'within 24 hours.')}</p>
+      <button class="btn primary block" id="srOk">${LX('تمام', 'OK')}</button></div>`;
+    $('srOk').onclick = () => { closeModal(); paneServices(); };
+  };
 }
 
 // ---------- tables ----------

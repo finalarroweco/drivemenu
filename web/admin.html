@@ -39,13 +39,15 @@
 <script src="/assets/reports.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
-let D = null, q = '';
+let D = null, q = '', REQ = [];
 
 const LXA = (a, b) => (App.lang === 'ar' ? a : b);
 async function load() {
   const s = await App.requireAuth(); if (!s) return;
   const { data, error } = await sb.rpc('admin_overview');
   if (error) { $('root').innerHTML = `<div class="empty">${t('not_admin')}</div>`; return; }
+  const rq = await sb.from('service_requests').select('*').eq('status', 'new').order('created_at', { ascending: false });
+  REQ = rq.data || [];
   D = data; render();
   Reports.renderAdmin($('rpAdmin'));
 }
@@ -66,6 +68,16 @@ function svcCell(r) {
   return `<div class="svcs">${SERVICES.map(s => { const x = (r.services || []).find(v => v.service === s), on = x && x.active && (!x.until || new Date(x.until) > now);
     return `<button class="svc ${on ? 'on' : ''}" data-svc="${s}" data-rid="${r.id}" title="${on && x.until ? fmt(x.until) : ''}">${on ? '✓ ' : ''}${t('svc_' + s)}${on && x.until ? `<small>${fmt(x.until)}</small>` : ''}</button>`; }).join('')}</div>`;
 }
+function reqCard() {
+  if (!REQ.length) return '';
+  return `<div class="card" style="margin-bottom:16px;border:2px solid var(--brand)"><h2 style="margin:0 0 10px">${LXA('طلبات خدمات جديدة', 'New service requests')} <span class="badge brand num">${REQ.length}</span></h2>
+    ${REQ.map(x => { const r = D.restaurants.find(y => y.id === x.restaurant_id) || {}, ph = (x.contact_phone || '').replace(/\D/g, '');
+      return `<div class="row spread wrap" style="padding:12px 0;border-top:1px solid var(--line);gap:12px"><div style="min-width:240px;flex:1">
+        <b>${t('svc_' + x.service)}</b> · ${esc(App.L(r, 'name') || '')}
+        <div class="small muted">${esc(x.contact_name || '')} · <a dir="ltr" href="https://wa.me/${ph.length === 8 ? '968' + ph : ph}" target="_blank" rel="noopener">${esc(x.contact_phone || '')}</a> · ${esc(r.owner_email || '')} · ${fmtDate(x.created_at)}</div>
+        ${x.note ? `<div class="small" style="margin-top:4px">“${esc(x.note)}”</div>` : ''}</div>
+        <div class="row" style="gap:6px"><button class="btn sm primary" data-rqon="${x.id}">${LXA('فعّل الخدمة سنة', 'Activate for a year')}</button><button class="btn sm" data-rqdone="${x.id}">${LXA('تم', 'Done')}</button><button class="btn ghost sm danger" data-rqno="${x.id}">${LXA('رفض', 'Decline')}</button></div></div>`; }).join('')}</div>`;
+}
 function render() {
   const T = D.totals;
   const list = D.restaurants.filter(r => !q || [r.name_ar, r.name_en, r.slug, r.owner_email].join(' ').toLowerCase().includes(q));
@@ -78,6 +90,7 @@ function render() {
       <div class="card flat kpi"><span class="small muted">${t('orders_month')}</span><b class="num">${T.orders_month}</b></div>
       <div class="card flat kpi"><span class="small muted">${t('sales_month')}</span><b class="num">${App.money(T.sales_month, 'OMR')}</b></div>
     </div>
+    ${reqCard()}
     <div class="card" style="overflow-x:auto">
       <div class="row spread" style="margin-bottom:10px"><h2 style="margin:0">${t('restaurants')}</h2>
         <input id="q" placeholder="${t('search')}" value="${esc(q)}" style="max-width:260px"></div>
@@ -106,6 +119,16 @@ function render() {
     const { error } = await sb.rpc('admin_set_subscription', { p_restaurant: b.dataset.subcancel, p_until: null });
     if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
     App.toast(t('saved'), 'ok'); load();
+  });
+  const rqSet = async (id, st) => { const { error } = await sb.rpc('admin_set_request', { p_id: id, p_status: st }); if (error) { App.toast(App.errMsg(error), 'bad'); return false; } return true; };
+  document.querySelectorAll('[data-rqdone]').forEach(b => b.onclick = async () => { b.disabled = true; if (await rqSet(b.dataset.rqdone, 'done')) load(); });
+  document.querySelectorAll('[data-rqno]').forEach(b => b.onclick = async () => { if (!confirm(LXA('رفض الطلب؟', 'Decline this request?'))) return; b.disabled = true; if (await rqSet(b.dataset.rqno, 'declined')) load(); });
+  document.querySelectorAll('[data-rqon]').forEach(b => b.onclick = async () => {
+    const x = REQ.find(y => y.id === b.dataset.rqon); b.disabled = true;
+    const d = new Date(); d.setFullYear(d.getFullYear() + 1);
+    const { error } = await sb.rpc('admin_set_service', { p_restaurant: x.restaurant_id, p_service: x.service, p_active: true, p_until: d.toISOString() });
+    if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
+    await rqSet(x.id, 'done'); App.toast(t('saved'), 'ok'); load();
   });
   document.querySelectorAll('[data-svc]').forEach(b => b.onclick = async () => {
     const r = D.restaurants.find(x => x.id === b.dataset.rid), s = b.dataset.svc, x = (r.services || []).find(v => v.service === s);
