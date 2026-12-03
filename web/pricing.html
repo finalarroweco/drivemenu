@@ -20,8 +20,8 @@
 <div class="billsw" role="group"><button type="button" class="on" data-bill="y" data-i18n="bill_year"></button><button type="button" data-bill="m"><span data-i18n="bill_month"></span></button></div>
 <div class="small muted" style="margin-top:10px" id="billNote"></div></div></section>
 <section style="padding-top:24px"><div class="wrap"><div class="plans"><div class="plan"><h3 data-i18n="b_orders"></h3><p class="for" data-i18n="b_for_orders"></p>
-<div class="amt"><b class="num" data-y="450"></b><small data-unit></small></div>
-<div class="meta"><span><span data-i18n="b_instead"></span> <s class="num" data-y="550"></s></span><span class="sv"><span data-i18n="b_save"></span> <span class="num" data-y="100"></span></span></div>
+<div class="amt"><b class="num" data-y="399"></b><small data-unit></small></div>
+<div class="meta"><span><span data-i18n="b_instead"></span> <s class="num" data-y="550"></s></span><span class="sv"><span data-i18n="b_save"></span> <span class="num" data-y="151"></span></span></div>
 <a class="btn lg primary" data-wa="b_orders" target="_blank" rel="noopener" data-i18n="b_cta"></a>
 <div class="inc-h" data-i18n="b_incl"></div><ul class="inc"><li class=""><i data-icon="check"></i><span data-i18n="s_drive"></span></li><li class=""><i data-icon="check"></i><span data-i18n="s_tables"></span></li><li class=""><i data-icon="check"></i><span data-i18n="s_pickup"></span></li><li class=""><i data-icon="check"></i><span data-i18n="s_emenu"></span></li><li class="no"><i data-icon="minus"></i><span data-i18n="s_pos"></span></li><li class="no"><i data-icon="minus"></i><span data-i18n="s_kds"></span></li><li class="no"><i data-icon="minus"></i><span data-i18n="s_inv"></span></li><li class="no"><i data-icon="minus"></i><span data-i18n="s_loy"></span></li></ul></div><div class="plan best"><span class="tag" data-i18n="b_best"></span><h3 data-i18n="b_full"></h3><p class="for" data-i18n="b_for_full"></p>
 <div class="amt"><b class="num" data-y="799"></b><small data-unit></small></div>
@@ -57,7 +57,7 @@
   const P = { drive: 200, tables: 150, pickup: 100, emenu: 100, pos: 350, kds: 100, inv: 150, loy: 120 };
   const ALL = Object.keys(P);
   const B = { b_orders: ['drive', 'tables', 'pickup', 'emenu'], b_ops: ['pos', 'kds', 'inv'], b_full: ALL };
-  const BP = { b_orders: 450, b_ops: 450, b_full: 799 };
+  const BP = { b_orders: 399, b_ops: 450, b_full: 799 };
   const st = { bill: 'y', br: 1, pos: 1, kds: 1 };
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const fmt = v => { const r = Math.round(v * 10) / 10; return r.toLocaleString('en-US', { maximumFractionDigits: 1 }); };
