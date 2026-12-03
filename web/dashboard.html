@@ -73,6 +73,7 @@
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script src="/assets/reports.js"></script>
+<script src="/assets/crm.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let user = null, mems = [], R = null, role = null, tab = 'menu', cats = [], items = [];
@@ -137,7 +138,7 @@ function renderCreate() {
 
 // ---------- shell ----------
 function renderShell() {
-  const tabs = role === 'owner' ? ['menu', 'qr', 'orders', 'reports', 'coupons', 'staff', 'settings'] : ['qr', 'orders'];
+  const tabs = role === 'owner' ? ['menu', 'qr', 'orders', 'customers', 'reports', 'coupons', 'staff', 'settings'] : ['qr', 'orders'];
   $('root').innerHTML = `
     <div class="row spread wrap" style="margin-bottom:6px">
       <div><h1 style="margin:0">${esc(App.L(R, 'name'))}</h1>
@@ -148,7 +149,7 @@ function renderShell() {
     <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}</nav>
     <div id="pane"></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); });
-  ({ menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
+  ({ customers: () => CRM.render($('pane'), R), menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
 }
 
 function paneReports() { Reports.renderOwner($('pane'), R); }
