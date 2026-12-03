@@ -35,10 +35,10 @@
       <div class="grow"></div>
       <button class="langsw" data-lang-toggle aria-label="Language"></button>
       <button class="btn hide-m" id="sLogin" data-i18n="login"></button>
-      <a class="btn primary hide-m" data-wa="ask" target="_blank" rel="noopener" data-i18n="cta_start"></a>
+      <button type="button" class="btn primary hide-m" id="sStart" data-i18n="cta_start"></button>
       <button class="s-burger" id="sBurger" aria-label="Menu" aria-expanded="false">${svg('menu')}</button>
     </div>
-    <nav class="s-mnav" id="sMnav">${links}<a href="#" id="sLoginM" data-i18n="login"></a><a data-wa="ask" target="_blank" rel="noopener" data-i18n="cta_demo" style="color:var(--s-brand)"></a></nav></header>`);
+    <nav class="s-mnav" id="sMnav">${links}<a href="#" id="sStartM" data-i18n="cta_start" style="color:var(--s-brand)"></a><a href="#" id="sLoginM" data-i18n="login"></a><a data-wa="ask" target="_blank" rel="noopener" data-i18n="cta_demo"></a></nav></header>`);
   document.body.insertAdjacentHTML('beforeend', `
     <footer class="s-foot"><div class="wrap">
       <div class="cols">
@@ -99,10 +99,13 @@
   };
   const loginBtns = [$('sLogin'), $('sLoginM')];
   loginBtns.forEach(b => b.onclick = e => { e.preventDefault(); openAuth('login'); });
-  document.querySelectorAll('[data-signup]').forEach(b => b.onclick = e => { e.preventDefault(); openAuth('signup'); });
+  let signedIn = false;
+  const startBtns = [$('sStart'), $('sStartM'), ...document.querySelectorAll('[data-signup]')];
+  startBtns.forEach(b => b.onclick = e => { e.preventDefault(); if (signedIn) location.href = '/dashboard'; else { mn.classList.remove('open'); openAuth('signup'); } });
   (async () => {
     try {
       const { data } = await sb.auth.getSession();
+      if (data.session) signedIn = true;
       if (data.session) loginBtns.forEach(b => { b.setAttribute('data-i18n', 'dashboard'); b.textContent = App.t('dashboard'); b.onclick = e => { e.preventDefault(); location.href = '/dashboard'; }; });
       else if (params.get('login')) openAuth('login');
     } catch (e) {}
