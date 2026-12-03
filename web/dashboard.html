@@ -60,33 +60,35 @@
   .ops { margin-top: auto; background: #1C1A17; color: #fff; border-radius: 16px; padding: 16px; } .ops b { display: block; } .ops small { color: #CFC6BA; font-size: .8rem; }
   .ops a { display: block; margin-top: 8px; border-radius: 10px; padding: 10px 12px; font-weight: 600; font-size: .92rem; text-decoration: none; color: #fff; background: #2E2A25; } .ops a.p { background: var(--brand); font-weight: 700; }
   .sfoot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 4px; } .sfoot .btn { font-size: .82rem; }
-  .content { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 26px 32px 60px; }
-  .content-in { max-width: 1200px; display: flex; flex-direction: column; gap: 18px; }
+  .content { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 32px 40px 64px; }
+  .content-in { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+  .home { display: flex; flex-direction: column; gap: 24px; }
   .phead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .phead .tt { flex: 1; min-width: 220px; } .phead h1 { margin: 0; font-size: 1.75rem; font-weight: 800; } .phead .sub { color: var(--muted); }
   .openpill { display: flex; align-items: center; gap: 10px; border-radius: 999px; padding: 7px 10px 7px 16px; font-weight: 700; font-size: .9rem; }
   .openpill.on { background: #E3F3E8; color: #1F6B3E; } .openpill.off { background: #FDE8E6; color: #B42318; }
   .iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid #ECE4D8; background: #fff; display: grid; place-items: center; cursor: pointer; position: relative; color: var(--ink); }
   .iconbtn .dot { position: absolute; top: -5px; inset-inline-end: -5px; background: var(--brand); color: #fff; font-size: .7rem; font-weight: 700; border-radius: 999px; padding: 0 6px; }
-  .box { background: #fff; border: 1px solid #ECE4D8; border-radius: 18px; padding: 20px; min-width: 0; } .box h2 { margin: 0; font-size: 1.12rem; }
+  .box { background: #fff; border: 1px solid #ECE4D8; border-radius: 20px; padding: 24px; min-width: 0; box-shadow: 0 1px 2px rgba(28,26,23,.04); } .box h2 { margin: 0; font-size: 1.12rem; }
   .content .card { border-color: #ECE4D8; }
-  .k4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-  .k4 .box { padding: 18px; } .k4 .l { color: var(--muted); font-size: .9rem; } .k4 .v { font-size: 1.85rem; font-weight: 800; margin: 6px 0 4px; } .k4 .v small { font-size: .9rem; font-weight: 500; } .k4 .d { font-size: .82rem; font-weight: 700; }
-  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .span2 { grid-column: span 2; }
+  .k4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .k4 .box { padding: 20px 22px; } .k4 .l { color: var(--muted); font-size: .9rem; } .k4 .v { font-size: 1.85rem; font-weight: 800; margin: 6px 0 4px; } .k4 .v small { font-size: .9rem; font-weight: 500; } .k4 .d { font-size: .82rem; font-weight: 700; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; } .span2 { grid-column: span 2; }
   .seg { display: flex; gap: 4px; background: #F6F1EA; border-radius: 10px; padding: 4px; } .seg button { border: 0; background: none; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .82rem; color: var(--muted); cursor: pointer; } .seg button.on { background: #fff; color: var(--ink); font-weight: 700; }
-  .bars { display: flex; align-items: flex-end; gap: 10px; height: 210px; margin-top: 18px; border-bottom: 1px solid #ECE4D8; padding-bottom: 4px; }
+  .bars { display: flex; align-items: flex-end; gap: 10px; height: 220px; margin-top: 22px; border-bottom: 1px solid #ECE4D8; padding-bottom: 4px; }
   .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; min-width: 0; }
   .bars .b i { display: block; width: 100%; max-width: 54px; border-radius: 10px 10px 4px 4px; background: #F3CDBE; min-height: 3px; } .bars .b.today i { background: var(--brand); }
   .bars .b em { font-style: normal; font-size: .72rem; font-weight: 700; color: var(--muted); } .blbl { display: flex; gap: 10px; margin-top: 8px; } .blbl span { flex: 1; text-align: center; font-size: .76rem; color: var(--muted); min-width: 0; overflow: hidden; }
-  .st3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; margin-top: 12px; } .st3 div { border-radius: 12px; padding: 10px 4px; font-size: .8rem; } .st3 b { display: block; font-size: 1.4rem; }
+  .st3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; text-align: center; margin-top: 16px; } .st3 div { border-radius: 12px; padding: 10px 4px; font-size: .8rem; } .st3 b { display: block; font-size: 1.4rem; }
   .lo { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #F1EBE2; } .lo .n { width: 42px; height: 42px; border-radius: 10px; background: #F6F1EA; display: grid; place-items: center; font-weight: 800; font-size: .85rem; flex: none; }
   .lo .lw { flex: 1; min-width: 0; } .lo .lw b { display: block; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lo .lw > span { font-size: .78rem; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip { font-size: .75rem; font-weight: 700; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-  .tl div { display: flex; align-items: center; gap: 10px; padding: 9px 0; } .tl .rk { width: 26px; height: 26px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: .8rem; flex: none; }
-  .split { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #F1EADF; margin-top: 14px; }
-  .att { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 12px; font-size: .9rem; margin-top: 10px; } .att svg { flex: none; } .att span { flex: 1; } .att .btn { font-size: .8rem; }
+  .tl div { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #F4EEE6; } .tl div:last-child { border-bottom: 0; } .tl .rk { width: 26px; height: 26px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: .8rem; flex: none; }
+  .split { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #F1EADF; margin-top: 18px; gap: 2px; }
+  .att { display: flex; gap: 12px; align-items: center; border-radius: 14px; padding: 12px 14px; font-size: .9rem; margin-top: 12px; } .att svg { flex: none; } .att span { flex: 1; } .att .btn { font-size: .8rem; }
   .mtop, .mnav, .msheet, .mcash { display: none !important; }
+  @media (min-width: 901px) and (max-width: 1360px) { .g3.r3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3.r3 .attbox { grid-column: span 2; } .attbox .att { margin-top: 10px; } }
   @media (max-width: 900px) {
-    .side { display: none; } .content { padding: 16px 14px 96px; } .mcash { display: flex !important; justify-content: center; }
+    .side { display: none; } .content { padding: 20px 16px 100px; } .content-in, .home { gap: 18px; } .k4, .g3 { gap: 14px; } .box { padding: 18px; } .mcash { display: flex !important; justify-content: center; }
     .mtop { display: flex !important; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid #ECE4D8; padding: 12px 14px; position: sticky; top: 0; z-index: 30; }
     .mtop .rsw { flex: 1; border: 0; background: none; padding: 0; min-width: 0; }
     .mnav { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; bottom: 0; inset-inline: 0; background: #fff; border-top: 1px solid #ECE4D8; padding: 6px 4px 12px; z-index: 40; }
@@ -326,7 +328,7 @@ async function paneHome() {
   lowL.slice(0, 2).forEach(i => att.push(`<div class="att" style="background:#FDF1D8;color:#5A3D00">${ic('inventory')}<span><b>${esc(App.L(i, 'name'))}</b> ${LX('باقي منه', 'only')} ${Number(i.stock_qty)}</span><button class="btn sm" data-go="inventory">${LX('المخزون', 'Inventory')}</button></div>`));
   if (lapsed) att.push(`<div class="att" style="background:#F6F1EA">${ic('customers')}<span><b>${lapsed} ${LX('عملاء', 'customers')}</b> ${LX('ما رجعوا من 30 يوم', 'haven’t been back in 30 days')}</span><button class="btn sm" data-go="customers">${LX('شوفهم', 'See them')}</button></div>`);
   if (!R.is_open && !R.is_suspended) att.push(`<div class="att" style="background:#FDE8E6;color:#7A1A12">${ic('clock')}<span>${LX('المحل مسكّر والزباين ما بيقدروا يطلبوا', 'You’re closed; customers can’t order')}</span></div>`);
-  $('pane').innerHTML = `
+  $('pane').innerHTML = `<div class="home">
     <section class="k4">
       <div class="box"><div class="l">${LX('مبيعات اليوم', 'Sales today')}</div><div class="v num">${m(sum(T))}</div>${pct(sum(T), sum(Y))}</div>
       <div class="box"><div class="l">${LX('طلبات اليوم', 'Orders today')}</div><div class="v num">${T.length}</div>${diffN(T.length, Y.length)}</div>
@@ -343,14 +345,14 @@ async function paneHome() {
         <div class="st3"><div style="background:#FBE4D9;color:#8A3A1E"><b style="color:#B93A12">${cnt('pending')}</b>${LX('جديد', 'New')}</div><div style="background:#FDF1D8;color:#7A4F00"><b style="color:#8A5A00">${cnt('preparing')}</b>${LX('تحضير', 'Preparing')}</div><div style="background:#E3F3E8;color:#1F6B3E"><b>${cnt('ready')}</b>${LX('جاهز', 'Ready')}</div></div>
         <div style="margin-top:12px">${live.slice(0, 4).map(o => { const c = STC[o.status]; return `<div class="lo"><span class="n">#${o.order_number}</span><span class="lw"><b>${who(o)}</b><span>${esc(what(o))}</span></span><span class="chip" style="background:${c[2]};color:${c[3]}">${LX(c[0], c[1])}</span></div>`; }).join('') || `<div class="muted small" style="padding:12px 0">${LX('ما في طلبات شغالة الحين', 'No active orders right now')}</div>`}</div></div>
     </section>
-    <section class="g3">
+    <section class="g3 r3">
       <div class="box"><h2 style="margin-bottom:6px">${LX('الأكثر مبيعاً', 'Best sellers')}</h2><div class="tl">${topL.map(([n, q], i) => `<div><span class="rk">${i + 1}</span><b style="flex:1;font-size:.95rem">${esc(n)}</b><span class="small muted num">${q}×</span></div>`).join('') || `<div class="muted small">${LX('لسا ما في مبيعات', 'No sales yet')}</div>`}</div></div>
       <div class="box"><h2>${LX('من وين إجت الطلبات', 'Where orders came from')}</h2>
         <div class="split">${Object.entries(byT).map(([k, n]) => `<span style="width:${n / nT * 100}%;background:${(TY[k] || TY.car)[2]}"></span>`).join('')}</div>
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;font-size:.9rem">${Object.entries(byT).map(([k, n]) => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${(TY[k] || TY.car)[2]}"></span> ${LX((TY[k] || TY.car)[0], (TY[k] || TY.car)[1])} <b>${Math.round(n / nT * 100)}%</b></span>`).join('') || '<span class="muted">—</span>'}</div>
         ${pk ? `<div style="margin-top:16px;padding-top:12px;border-top:1px solid #F1EBE2;font-size:.88rem" class="muted">${LX('أكثر وقت زحمة:', 'Busiest time:')} <b style="color:var(--ink)">${hr(+pk[0])} – ${hr(+pk[0] + 1)}</b></div>` : ''}</div>
-      <div class="box"><h2>${LX('يحتاج انتباهك', 'Needs your attention')}</h2>${att.join('') || `<div class="att" style="background:#E3F3E8;color:#1F6B3E">✓ <span>${LX('كل شي تمام، ما في شي ناطرك', 'All good, nothing waiting for you')}</span></div>`}</div>
-    </section>`;
+      <div class="box attbox"><h2>${LX('يحتاج انتباهك', 'Needs your attention')}</h2>${att.join('') || `<div class="att" style="background:#E3F3E8;color:#1F6B3E">✓ <span>${LX('كل شي تمام، ما في شي ناطرك', 'All good, nothing waiting for you')}</span></div>`}</div>
+    </section></div>`;
   document.querySelectorAll('#pane [data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { homeRange = +b.dataset.range; paneHome(); });
   document.querySelectorAll('.sn[data-tab="orders"], .mnav [data-tab="orders"]').forEach(el => { if (liveCount && !el.querySelector('.cnt')) el.insertAdjacentHTML('beforeend', `<span class="cnt">${liveCount}</span>`); });
