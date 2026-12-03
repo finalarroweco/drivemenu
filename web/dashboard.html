@@ -39,6 +39,36 @@
   .modal { max-width: 640px; }
   tr.fresh { animation: fresh 2s ease-out; }
   @keyframes fresh { 0% { background: var(--brand-soft); } 100% { background: transparent; } }
+  .dash { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 22px; align-items: start; }
+  .dash > * { min-width: 0; }
+  .side { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; }
+  .rcard { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .rcard h2 { margin: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rcard a { font-size: .8rem; }
+  .openrow { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 8px 10px; border-radius: 12px; font-weight: 700; font-size: .9rem; }
+  .openrow.on { background: var(--ok-soft, #DCF2E4); color: var(--ok); } .openrow.off { background: #FDE8E6; color: var(--bad); }
+  .snav { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 8px; display: flex; flex-direction: column; }
+  .sg { font-size: .72rem; font-weight: 700; color: var(--muted); padding: 10px 10px 4px; letter-spacing: .02em; }
+  .sn { display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; color: var(--ink); padding: 9px 10px; border-radius: 12px; cursor: pointer; text-align: start; width: 100%; font-weight: 600; text-decoration: none; }
+  .sn:hover { background: #F7F3EE; } .sn.active { background: var(--brand-soft); color: var(--brand); }
+  .sn i { font-style: normal; width: 26px; text-align: center; font-size: 1.05rem; } .sn .cnt { margin-inline-start: auto; background: var(--brand); color: #fff; border-radius: 999px; font-size: .72rem; padding: 0 8px; }
+  .launch { display: grid; gap: 8px; } .launch a { justify-content: flex-start; min-width: 0; white-space: normal; }
+  .qa .btn { min-width: 0; white-space: normal; text-align: start; }
+  .ptitle { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 14px; } .ptitle h1 { margin: 0; font-size: 1.5rem; }
+  .hk { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .hk .card { margin: 0; padding: 16px; } .hk .lbl { color: var(--muted); font-size: .85rem; } .hk b { display: block; font-size: 1.6rem; margin-top: 4px; } .hk .d { font-size: .8rem; font-weight: 700; }
+  .hgrid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-top: 14px; } .hgrid .card { margin: 0; }
+  .live3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .live3 div { border-radius: 14px; padding: 12px; text-align: center; font-weight: 700; } .live3 b { display: block; font-size: 1.8rem; }
+  .bars { display: flex; align-items: flex-end; gap: 10px; height: 170px; padding-top: 10px; } .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .bars .b i { display: block; width: 100%; max-width: 46px; border-radius: 10px 10px 4px 4px; background: #F2C9B9; min-height: 4px; } .bars .b.today i { background: var(--brand); }
+  .bars .b span { font-size: .72rem; color: var(--muted); } .bars .b em { font-style: normal; font-size: .72rem; font-weight: 700; }
+  .toplist div { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .toplist div:last-child { border: 0; }
+  .toplist .rk { width: 26px; height: 26px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: .8rem; flex: none; }
+  .split { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: #F1EADF; margin: 8px 0 10px; }
+  .alert { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); margin-top: 8px; font-size: .9rem; }
+  .qa { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; } .qa .btn { justify-content: flex-start; }
+  @media (max-width: 520px) { .topbar .logo span[data-i18n="brand"] { display: none; } #rSel { max-width: 150px !important; } }
+  @media (max-width: 980px) { .dash { grid-template-columns: minmax(0, 1fr); } .side { position: static; } .snav { flex-direction: row; overflow-x: auto; gap: 4px; } .snav .sg { display: none; } .sn { white-space: nowrap; width: auto; } .launch { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } .hk { grid-template-columns: repeat(2, 1fr); } .hgrid { grid-template-columns: 1fr; } }
   @media (max-width: 820px) { .menu-grid, .qr-wrap { grid-template-columns: 1fr; } .kpis { grid-template-columns: 1fr; } }
   @media print { body * { visibility: hidden; } #printArea, #printArea * { visibility: visible; } #printArea { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; } }
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}.tcell{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}.tcell.off{opacity:.45}.tq canvas,.tq img{width:110px!important;height:110px!important}
@@ -77,7 +107,7 @@
 <script src="/assets/reports.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
-let user = null, mems = [], R = null, role = null, tab = 'menu', cats = [], items = [];
+let user = null, mems = [], R = null, role = null, tab = 'home', cats = [], items = [];
 
 $('btnLogout').onclick = async () => { await sb.auth.signOut(); location.href = '/'; };
 PWA.bindButton($('btnInstall'));
@@ -100,12 +130,12 @@ async function loadMems(selectId) {
   R = m.restaurants; role = m.role; localStorage.setItem('dash-r', R.id);
   { const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id);
     SVR = sv || []; SV = new Set(SVR.filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service)); }
-  if (role !== 'owner' && ['menu', 'staff', 'settings', 'reports', 'coupons'].includes(tab)) tab = 'orders';
+  if (role !== 'owner' && ['menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services'].includes(tab)) tab = 'home';
   $('rSel').classList.remove('hidden');
   $('rSel').innerHTML = mems.map(x => `<option value="${x.restaurants.id}" ${x.restaurants.id === R.id ? 'selected' : ''}>${esc(App.L(x.restaurants, 'name'))}</option>`).join('')
     + `<option value="__new">+ ${t('new_restaurant')}</option>`;
   $('rSel').onchange = () => { if ($('rSel').value === '__new') { stopOrdersLive(); renderCreate(); } else loadMems($('rSel').value); };
-  $('btnCashier').classList.remove('hidden'); $('btnCashier').href = '/cashier?r=' + R.id;
+  $('btnCashier').href = '/cashier?r=' + R.id;
   renderShell();
 }
 
@@ -135,29 +165,120 @@ function renderCreate() {
     if (!v.phone) delete v.phone;
     const { data, error } = await sb.from('restaurants').insert({ ...v, owner_id: user.id }).select().single();
     if (error) { App.toast(App.errMsg(error), 'bad'); return; }
-    tab = 'menu'; await loadMems(data.id);
+    tab = 'home'; await loadMems(data.id);
   };
 }
 
 // ---------- shell ----------
 let SV = new Set(), SVR = [];
 const LX = (a, b) => (App.lang === 'ar' ? a : b);
+const NAV = [
+  [null, [['home', '🏠', 'الرئيسية', 'Home']]],
+  [['التشغيل', 'Operations'], [['orders', '🧾', 'الطلبات', 'Orders'], ['tables', '🍽', 'الطاولات', 'Tables'], ['inventory', '📦', 'المخزون', 'Inventory']]],
+  [['المنيو', 'Menu'], [['menu', '📋', 'المنيو والأصناف', 'Menu & items'], ['qr', '🔳', 'رمز QR', 'QR code']]],
+  [['العملاء', 'Customers'], [['loyalty', '🎁', 'العملاء والولاء', 'Customers & loyalty'], ['coupons', '🏷', 'الكوبونات', 'Coupons']]],
+  [['الأداء', 'Performance'], [['reports', '📊', 'التقارير', 'Reports']]],
+  [['الإدارة', 'Manage'], [['staff', '👥', 'الموظفين', 'Staff'], ['services', '🧩', 'خدماتي', 'My services'], ['settings', '⚙️', 'الإعدادات', 'Settings']]]
+];
+function allowedTab(k) {
+  const ownerOnly = ['menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services'];
+  if (role !== 'owner' && ownerOnly.includes(k)) return false;
+  if (k === 'tables') return SV.has('tables');
+  if (k === 'inventory') return SV.has('inventory');
+  if (k === 'loyalty') return SV.has('loyalty');
+  return true;
+}
 function renderShell() {
-  const tabs = (role === 'owner' ? ['menu', 'qr', 'tables', 'orders', 'inventory', 'loyalty', 'reports', 'coupons', 'staff', 'services', 'settings'] : ['qr', 'tables', 'orders', 'inventory']).filter(k => (k !== 'tables' || SV.has('tables')) && (k !== 'inventory' || SV.has('inventory')) && (k !== 'loyalty' || SV.has('loyalty')));
-  if (!tabs.includes(tab)) tab = tabs[0];
-  $('root').innerHTML = `
-    <div class="row spread wrap" style="margin-bottom:6px">
-      <div><h1 style="margin:0">${esc(App.L(R, 'name'))}</h1>
-        <a class="small" href="${App.menuUrl(R.slug)}" target="_blank" dir="ltr">${App.menuUrl(R.slug).replace(/^https?:\/\//, '')}</a></div>
-      <span class="badge ${R.is_suspended ? 'bad' : R.is_open ? 'ok' : 'bad'}">● ${R.is_suspended ? t('suspended') : t(R.is_open ? 'open_now' : 'closed_now')}</span>
-    </div>
-    ${subBanner()}
-    <nav class="tabs">${tabs.map(k => `<button class="tab ${k === tab ? 'active' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}${SV.has('pos') ? `<a class="tab" href="/pos?r=${R.id}" style="text-decoration:none">🧾 ${t('tab_pos')}</a>` : ''}${SV.has('kds') ? `<a class="tab" href="/kds?r=${R.id}" style="text-decoration:none">👨‍🍳 ${App.lang === 'ar' ? 'شاشة المطبخ' : 'Kitchen'}</a>` : ''}</nav>
-    <div id="pane"></div>`;
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); });
-  ({ inventory: paneInventory, loyalty: paneLoyalty, tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
+  if (!allowedTab(tab)) tab = 'home';
+  const navHTML = NAV.map(([g, list]) => { const vis = list.filter(([k]) => allowedTab(k)); if (!vis.length) return '';
+    return (g ? `<div class="sg">${LX(g[0], g[1])}</div>` : '') + vis.map(([k, ic, ar, en]) => `<button class="sn ${k === tab ? 'active' : ''}" data-tab="${k}"><i>${ic}</i>${LX(ar, en)}${k === 'orders' && liveCount ? `<span class="cnt">${liveCount}</span>` : ''}</button>`).join(''); }).join('');
+  const cur = NAV.flatMap(x => x[1]).find(x => x[0] === tab) || NAV[0][1][0];
+  const own = role === 'owner';
+  $('root').innerHTML = `<div class="dash">
+    <aside class="side">
+      <div class="rcard"><h2>${esc(App.L(R, 'name'))}</h2><a href="${App.menuUrl(R.slug)}" target="_blank" dir="ltr">${App.menuUrl(R.slug).replace(/^https?:\/\//, '')}</a>
+        ${R.is_suspended ? `<div class="openrow off">⛔ ${t('suspended')}</div>` : `<div class="openrow ${R.is_open ? 'on' : 'off'}"><span>● ${t(R.is_open ? 'open_now' : 'closed_now')}</span>${own ? `<label class="switch"><input type="checkbox" id="qOpen" ${R.is_open ? 'checked' : ''}><span></span></label>` : ''}</div>`}</div>
+      <nav class="snav">${navHTML}</nav>
+      <div class="launch"><a class="btn primary" href="/cashier?r=${R.id}">🖥 ${t('cashier_screen')}</a>${SV.has('pos') ? `<a class="btn" href="/pos?r=${R.id}">🧾 ${t('tab_pos')}</a>` : ''}${SV.has('kds') ? `<a class="btn" href="/kds?r=${R.id}">👨‍🍳 ${LX('شاشة المطبخ', 'Kitchen')}</a>` : ''}</div>
+    </aside>
+    <section>
+      <div class="ptitle"><h1>${cur[1]} ${LX(cur[2], cur[3])}</h1></div>
+      ${subBanner()}
+      <div id="pane"></div>
+    </section></div>`;
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderShell(); window.scrollTo({ top: 0 }); });
+  if ($('qOpen')) $('qOpen').onchange = async e => {
+    const { error } = await sb.from('restaurants').update({ is_open: e.target.checked }).eq('id', R.id);
+    if (error) { App.toast(App.errMsg(error), 'bad'); e.target.checked = !e.target.checked; return; }
+    R.is_open = e.target.checked; App.toast(t(R.is_open ? 'open_now' : 'closed_now'), 'ok'); renderShell();
+  };
+  ({ home: paneHome, inventory: paneInventory, loyalty: paneLoyalty, tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
 }
 
+// ---------- home ----------
+let liveCount = 0;
+async function paneHome() {
+  $('pane').innerHTML = '<div class="spinner"></div>';
+  const tz = R.timezone || 'Asia/Muscat', dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: tz });
+  const since = new Date(Date.now() - 8 * 864e5).toISOString();
+  const [{ data: ords, error }, { data: low }] = await Promise.all([
+    sb.from('orders').select('id,status,total,order_type,created_at,order_items(name_ar,name_en,qty,line_total,voided)').eq('restaurant_id', R.id).gte('created_at', since).order('created_at', { ascending: false }).limit(3000),
+    SV.has('inventory') ? sb.from('menu_items').select('id,name_ar,name_en,stock_qty,low_stock').eq('restaurant_id', R.id).eq('track_stock', true) : Promise.resolve({ data: [] })
+  ]);
+  if (tab !== 'home') return;
+  if (error) { $('pane').innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
+  const all = ords || [], sold = all.filter(o => !['cancelled', 'awaiting_payment'].includes(o.status));
+  const today = dayKey(Date.now()), yest = dayKey(Date.now() - 864e5);
+  const T = sold.filter(o => dayKey(o.created_at) === today), Y = sold.filter(o => dayKey(o.created_at) === yest);
+  const sum = l => l.reduce((a, o) => a + Number(o.total || 0), 0), m = v => App.money(v, R.currency);
+  const delta = (a, b) => { if (!b) return a ? `<span class="d" style="color:var(--ok)">${LX('جديد', 'new')}</span>` : ''; const p = Math.round((a - b) / b * 100); return `<span class="d" style="color:${p >= 0 ? 'var(--ok)' : 'var(--bad)'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}% <span class="muted" style="font-weight:400">${LX('عن أمس', 'vs yesterday')}</span></span>`; };
+  const live = s => all.filter(o => o.status === s).length;
+  liveCount = live('pending');
+  // last 7 days
+  const days = Array.from({ length: 7 }, (_, i) => { const d = Date.now() - (6 - i) * 864e5, k = dayKey(d); const l = sold.filter(o => dayKey(o.created_at) === k);
+    return { k, lbl: new Date(d).toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { weekday: 'short', timeZone: tz }), v: sum(l), n: l.length }; });
+  const max = Math.max(1, ...days.map(d => d.v)), week = sold.filter(o => days.some(d => d.k === dayKey(o.created_at)));
+  // best sellers (7 days)
+  const top = {}; week.forEach(o => (o.order_items || []).forEach(i => { if (i.voided) return; const k = App.L(i, 'name'); top[k] = top[k] || { q: 0, v: 0 }; top[k].q += i.qty; top[k].v += Number(i.line_total || 0); }));
+  const topL = Object.entries(top).sort((a, b) => b[1].q - a[1].q).slice(0, 5);
+  // order sources today
+  const TY = { car: ['🚗', 'سيارة', 'Car', '#E2552B'], table: ['🍽', 'طاولة', 'Table', '#7C3AED'], pickup: ['🛍', 'استلام', 'Pickup', '#0E9F6E'], counter: ['🧾', 'كاونتر', 'Counter', '#1C1A17'] };
+  const byT = {}; (T.length ? T : week).forEach(o => { const k = o.order_type || 'car'; byT[k] = (byT[k] || 0) + 1; }); const nT = Object.values(byT).reduce((a, b) => a + b, 0) || 1;
+  const lowL = (low || []).filter(i => Number(i.stock_qty) <= Number(i.low_stock));
+  const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: tz }));
+  const hi = hour < 12 ? LX('صباح الخير', 'Good morning') : LX('مساء الخير', 'Good evening');
+  $('pane').innerHTML = `
+    <p class="muted" style="margin:-8px 0 14px">${hi} 👋 ${LX('هذا ملخص يومك', 'here’s your day at a glance')}</p>
+    <div class="hk">
+      <div class="card"><div class="lbl">${LX('مبيعات اليوم', 'Sales today')}</div><b class="num">${m(sum(T))}</b>${delta(sum(T), sum(Y))}</div>
+      <div class="card"><div class="lbl">${LX('طلبات اليوم', 'Orders today')}</div><b class="num">${T.length}</b>${delta(T.length, Y.length)}</div>
+      <div class="card"><div class="lbl">${LX('متوسط الطلب', 'Average order')}</div><b class="num">${m(T.length ? sum(T) / T.length : 0)}</b></div>
+      <div class="card"><div class="lbl">${LX('مبيعات آخر 7 أيام', 'Last 7 days')}</div><b class="num">${m(sum(week))}</b><span class="d muted" style="font-weight:400">${week.length} ${LX('طلب', 'orders')}</span></div>
+    </div>
+    <div class="hgrid">
+      <div class="card"><div class="row spread"><h3 style="margin:0">📈 ${LX('المبيعات آخر 7 أيام', 'Sales, last 7 days')}</h3>${own() ? `<button class="btn ghost sm" data-go="reports">${LX('التقارير', 'Reports')} ←</button>` : ''}</div>
+        <div class="bars">${days.map((d, i) => `<div class="b ${i === 6 ? 'today' : ''}" title="${m(d.v)} · ${d.n}"><em class="num">${d.v ? Math.round(d.v) : ''}</em><i style="height:${Math.max(3, d.v / max * 100)}%"></i><span>${i === 6 ? LX('اليوم', 'Today') : esc(d.lbl)}</span></div>`).join('')}</div></div>
+      <div class="card"><div class="row spread"><h3 style="margin:0">🔴 ${LX('الحين', 'Right now')}</h3><a class="btn ghost sm" href="/cashier?r=${R.id}">${LX('افتح الكاشير', 'Open cashier')} ←</a></div>
+        <div class="live3" style="margin-top:12px"><div style="background:var(--brand-soft);color:var(--brand)"><b class="num">${live('pending')}</b>${LX('جديد', 'New')}</div><div style="background:var(--warn-soft);color:var(--warn)"><b class="num">${live('preparing')}</b>${LX('تحضير', 'Preparing')}</div><div style="background:#DCF2E4;color:var(--ok)"><b class="num">${live('ready')}</b>${LX('جاهز', 'Ready')}</div></div>
+        <div class="small muted" style="margin-top:14px">${T.length ? LX('مصدر طلبات اليوم', 'Where today’s orders came from') : LX('مصدر الطلبات آخر 7 أيام', 'Where orders came from (7 days)')}</div>
+        <div class="split">${Object.entries(byT).map(([k, n]) => `<i style="width:${n / nT * 100}%;background:${(TY[k] || TY.car)[3]}"></i>`).join('')}</div>
+        <div class="row wrap small" style="gap:12px">${Object.entries(byT).map(([k, n]) => `<span><span style="color:${(TY[k] || TY.car)[3]}">●</span> ${(TY[k] || TY.car)[0]} ${LX((TY[k] || TY.car)[1], (TY[k] || TY.car)[2])} <b class="num">${n}</b></span>`).join('') || '—'}</div></div>
+    </div>
+    <div class="hgrid">
+      <div class="card"><h3 style="margin:0 0 6px">🏆 ${LX('الأكثر مبيعاً (7 أيام)', 'Best sellers (7 days)')}</h3>
+        <div class="toplist">${topL.map(([n, v], i) => `<div><span class="rk">${i + 1}</span><span class="grow"><b>${esc(n)}</b></span><span class="small muted num">${v.q}×</span><b class="num" style="min-width:90px;text-align:end">${m(v.v)}</b></div>`).join('') || `<div class="muted small">${LX('لسا ما في مبيعات', 'No sales yet')}</div>`}</div></div>
+      <div class="card"><h3 style="margin:0 0 6px">⚡ ${LX('اختصارات', 'Shortcuts')}</h3>
+        <div class="qa">${own() ? `<button class="btn" data-go="menu">➕ ${LX('صنف جديد', 'New item')}</button>` : ''}<button class="btn" data-go="qr">🔳 ${LX('رمز QR', 'QR code')}</button>
+          <button class="btn" id="hCopy">🔗 ${LX('نسخ رابط المنيو', 'Copy menu link')}</button><a class="btn" href="${App.menuUrl(R.slug)}" target="_blank">👀 ${LX('شوف المنيو', 'View menu')}</a>
+          ${own() && SV.has('loyalty') ? `<button class="btn" data-go="loyalty">🎁 ${LX('العملاء', 'Customers')}</button>` : ''}${own() ? `<button class="btn" data-go="coupons">🏷 ${LX('كوبون جديد', 'New coupon')}</button>` : ''}</div>
+        ${lowL.length ? `<div class="alert">📦 <span class="grow"><b>${lowL.length} ${LX('أصناف قربت تخلص', 'items running low')}:</b> ${lowL.slice(0, 3).map(i => esc(App.L(i, 'name')) + ' (' + Number(i.stock_qty) + ')').join('، ')}</span><button class="btn sm" data-go="inventory">${LX('المخزون', 'Inventory')}</button></div>` : ''}
+        ${!R.is_open && !R.is_suspended ? `<div class="alert" style="background:#FDE8E6">⏸ <span class="grow">${LX('المحل مسكّر الحين والزباين ما بيقدروا يطلبوا', 'You’re closed; customers can’t order')}</span></div>` : ''}</div>
+    </div>`;
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; renderShell(); window.scrollTo({ top: 0 }); });
+  if ($('hCopy')) $('hCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(App.menuUrl(R.slug)); App.toast('✓', 'ok'); };
+  const cnt = document.querySelector('.sn[data-tab="orders"]'); if (cnt && liveCount && !cnt.querySelector('.cnt')) cnt.insertAdjacentHTML('beforeend', `<span class="cnt">${liveCount}</span>`);
+}
+const own = () => role === 'owner';
 function paneReports() { Reports.renderOwner($('pane'), R); }
 
 function subBanner() {
