@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/assets/app.css">
 <style>
-  body { padding-bottom: 110px; background: #fff; }
+  body { padding-bottom: 170px; background: #fff; }
   .mtop { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
   .mtop .in { max-width: 560px; margin: 0 auto; padding: 8px 12px; display: flex; align-items: center; gap: 10px; height: 56px; }
   .mtop .tname { flex: 1; min-width: 0; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; opacity: 0; transition: opacity .2s; }
@@ -445,6 +445,7 @@ $('btnShare').onclick = async () => {
 
 function renderBar() {
   const n = cartCount();
+  if (window.Voice) { Voice.init(); Voice.sync(); }
   $('cartbar').classList.toggle('hidden', !n || !R.is_open || !canOrder());
   $('cartCount').textContent = n; $('cartTotal').innerHTML = money(cartTotal());
 }
@@ -703,5 +704,6 @@ if (new URLSearchParams(location.search).get('pay') === 'cancelled') {
 }
 load();
 </script>
+<script src="/assets/voice.js"></script>
 </body>
 </html>
