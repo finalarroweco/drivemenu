@@ -254,7 +254,7 @@
     el('vBtn').onclick = open;
     el('vClose').onclick = close;
     el('vBg').onclick = e => { if (e.target === el('vBg')) close(); };
-    el('vMic').onclick = () => (listening ? stop() : start());
+    el('vMic').onclick = () => (session ? stop() : start());
     el('vType').onsubmit = e => { e.preventDefault(); const v = el('vIn').value.trim(); if (!v) return; el('vIn').value = ''; showText(v, ''); handleText(v); };
     el('vReview').onclick = () => { close(); if (cartCount()) openSheet(); };
     document.addEventListener('langchange', () => { texts(); sync(); });
@@ -279,7 +279,7 @@
     paintSum();
   }
   function open() { el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
-  function close() { if (listening) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
+  function close() { if (session) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
   function setState(t) { el('vState').textContent = t || (supportsVoice() ? L('اكبس على المايك واحكي طلبك', 'Tap the mic and say your order') : ''); }
   function supportsVoice() { return !!((server && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition); }
   let lastTx = '', lastInt = '';
@@ -296,64 +296,99 @@
     el('vReview').disabled = !n;
   }
 
-  // ---------- listening ----------
+  // ---------- listening (one tap = an open conversation until stop / close) ----------
+  // browser engine: the phone's speech recognition, restarted automatically after every pause.
+  // server engine: the mic stays open; each phrase (cut at a short silence) is sent on its own while the customer keeps talking.
+  let session = false, srLang = '', finals = [], restartT = 0, errCount = 0;
+  function uiOn(on) { el('vMic').classList.toggle('on', on); el('vMic').innerHTML = on ? STOP : MIC; }
   async function start() {
+    session = true; finals = []; errCount = 0; showText('', ''); uiOn(true); listening = true;
     if (server) return startServer();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); return; }
-    sr = new SR(); sr.lang = App.lang === 'ar' ? 'ar-OM' : 'en-US'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
-    finalText = '';
+    if (!SR) { endSession(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); return; }
+    srLang = App.lang === 'ar' ? 'ar-OM' : 'en-US';
+    runSR(SR);
+  }
+  function runSR(SR) {
+    if (!session) return;
+    sr = new SR(); sr.lang = srLang; sr.interimResults = true; sr.continuous = !/iPhone|iPad|iPod/.test(navigator.userAgent); sr.maxAlternatives = 1;
+    sr.onstart = () => setState(L('بسمعك… احكي طلبك براحتك، وكل صنف بينضاف لحاله', 'Listening… keep talking, each item is added as you go'));
     sr.onresult = e => {
+      errCount = 0;
       let int = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) { const t = r[0].transcript.trim(); finalText += (finalText ? ' ' : '') + t; handleText(t); }
-        else int += r[0].transcript;
+        const r = e.results[i], t = (r[0].transcript || '').trim();
+        if (!t) continue;
+        if (r.isFinal) addFinal(t); else int = t;
       }
-      showText(finalText, int);
+      showText(finals.join(' '), int);
     };
-    sr.onerror = e => { setState(e.error === 'not-allowed' ? L('اسمح للمتصفح يستخدم المايك وجرّب مرة ثانية', 'Allow microphone access and try again') : L('ما قدرت أسمعك، جرّب مرة ثانية', 'Could not hear you, try again')); };
-    sr.onend = () => { listening = false; el('vMic').classList.remove('on'); el('vMic').innerHTML = MIC; if (!el('vState').textContent.includes('اسمح')) setState(''); };
-    try { sr.start(); listening = true; el('vMic').classList.add('on'); el('vMic').innerHTML = STOP; setState(L('بسمعك… احكي طلبك', 'Listening… say your order')); showText('', ''); } catch (e) { setState(L('ما قدرت أشغّل المايك', 'Could not start the microphone')); }
+    sr.onerror = e => {
+      if (e.error === 'language-not-supported' && srLang === 'ar-OM') { srLang = 'ar-SA'; return; }
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { endSession(L('اسمح للمتصفح يستخدم المايك (من إعدادات الموقع) وجرّب مرة ثانية', 'Allow microphone access for this site and try again')); return; }
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      errCount++; if (errCount > 3) endSession(L('الصوت ما اشتغل على هالجهاز (' + e.error + ')، اكتب طلبك تحت', 'Voice did not work on this device (' + e.error + '), type your order below'));
+    };
+    sr.onend = () => { if (session) { clearTimeout(restartT); restartT = setTimeout(() => runSR(SR), 250); } };
+    try { sr.start(); } catch (e) { errCount++; if (errCount > 3) endSession(L('ما قدرت أشغّل المايك', 'Could not start the microphone')); else restartT = setTimeout(() => runSR(SR), 400); }
   }
+  // Android repeats earlier words inside later results; only the new part of each phrase is used
+  function addFinal(t) {
+    const n = norm(t), last = finals.length ? norm(finals[finals.length - 1]) : '';
+    if (last && (n === last || last.endsWith(n))) return;
+    if (last && n.startsWith(last)) { const extra = t.split(/\s+/).slice(finals[finals.length - 1].split(/\s+/).length).join(' '); finals[finals.length - 1] = t; if (extra.trim()) handleText(extra); return; }
+    finals.push(t); handleText(t);
+  }
+  function endSession(msg) {
+    session = false; listening = false; clearTimeout(restartT); uiOn(false);
+    if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} }
+    if (vad) vad.stop();
+    setState(msg || '');
+  }
+  function stop() { endSession(''); }
+
+  // server engine with silence detection
+  let vad = null;
   async function startServer() {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (e) { setState(L('اسمح للمتصفح يستخدم المايك وجرّب مرة ثانية', 'Allow microphone access and try again')); return; }
+    let ms;
+    try { ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { endSession(L('اسمح للمتصفح يستخدم المايك (من إعدادات الموقع) وجرّب مرة ثانية', 'Allow microphone access for this site and try again')); return; }
+    if (!session) { ms.getTracks().forEach(t => t.stop()); return; }
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); const chunks = [];
-    rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
-    rec.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop()); cancelAnimationFrame(levelRaf); el('vLevel').hidden = true;
-      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      if (blob.size < 2000) { setState(L('ما سمعت شي، جرّب مرة ثانية', 'I did not hear anything, try again')); return; }
-      el('vMic').classList.add('busy'); setState(L('لحظة… عم أفهم طلبك', 'One moment… understanding your order'));
-      try {
-        const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-        const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, mime: blob.type, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error || 'failed');
-        showText(j.transcript || '', '');
-        if (j.actions && j.actions.length) apply(j.actions); else if (j.transcript) handleText(j.transcript);
-        if (j.ask && !pending) askFromServer(j.ask);
-        setState('');
-      } catch (e) { setState(L('صار خطأ، جرّب مرة ثانية أو اكتب طلبك', 'Something went wrong, try again or type your order')); }
-      el('vMic').classList.remove('busy');
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 512;
+    ac.createMediaStreamSource(ms).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve();
+    const newRec = () => { chunks = []; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
+    const cut = () => {
+      if (!recr || recr.state !== 'recording') return;
+      const r = recr, got = chunks; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); };
+      r.stop(); if (session) newRec();
     };
-    rec.start(); listening = true; el('vMic').classList.add('on'); el('vMic').innerHTML = STOP; setState(L('بسمعك… احكي طلبك وبعدين اكبس توقيف', 'Listening… say your order, then tap stop')); showText('', '');
-    meter(stream); setTimeout(() => { if (listening && rec && rec.state === 'recording') stop(); }, 30000);
+    newRec(); el('vLevel').hidden = false;
+    setState(L('بسمعك… احكي طلبك براحتك، وكل صنف بينضاف لحاله', 'Listening… keep talking, each item is added as you go'));
+    const tick = () => {
+      an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
+      const rms = Math.sqrt(sum / buf.length), now = Date.now();
+      el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
+      if (rms > 6) { speaking = true; lastVoice = now; }
+      if (speaking && now - lastVoice > 800 && now - segStart > 900) { speaking = false; cut(); }
+      else if (!speaking && now - segStart > 8000) { recr.onstop = null; recr.stop(); newRec(); } // drop long silence
+      else if (now - segStart > 20000) cut();
+      if (session) raf = requestAnimationFrame(tick);
+    };
+    tick();
+    vad = { stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
-  function meter(s) {
+  async function sendSegment(blob) {
     try {
-      const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 256;
-      ac.createMediaStreamSource(s).connect(an); const buf = new Uint8Array(an.frequencyBinCount); el('vLevel').hidden = false;
-      const tick = () => { an.getByteTimeDomainData(buf); let mx = 0; for (const v of buf) mx = Math.max(mx, Math.abs(v - 128)); el('vLevel').firstChild.style.width = Math.min(100, mx * 1.6) + '%'; if (listening) levelRaf = requestAnimationFrame(tick); else ac.close(); };
-      tick();
-    } catch (e) {}
-  }
-  function stop() {
-    listening = false; el('vMic').classList.remove('on'); el('vMic').innerHTML = MIC;
-    if (sr) { try { sr.stop(); } catch (e) {} sr = null; }
-    if (rec && rec.state === 'recording') rec.stop();
+      const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, mime: blob.type, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'failed');
+      if (j.transcript) { finals.push(j.transcript); showText(finals.join(' '), ''); }
+      if (j.actions && j.actions.length) apply(j.actions); else if (j.transcript) handleText(j.transcript);
+    } catch (e) { setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
   // ---------- applying what was understood ----------
