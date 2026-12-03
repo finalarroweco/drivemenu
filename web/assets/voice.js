@@ -441,6 +441,8 @@
   }
   function setInfo(field, value) {
     draft = Object.assign({}, typeof getCar === 'function' ? getCar() : {}, draft, { [field]: value });
+    // the checkout form may already be on the page (sheet opened before); put the value there too so it is not read back empty
+    const inp = document.querySelector(`#carForm [name="${field}"]`); if (inp) inp.value = value;
     const label = { name: L('الاسم', 'Name'), phone: L('الجوال', 'Mobile'), car_plate: L('رقم السيارة', 'Plate'), car_make: L('السيارة', 'Car'), car_color: L('اللون', 'Colour') }[field] || field;
     addLog('info', `${label}: ${value}`, L('انحفظ لصفحة الطلب', 'saved for checkout'));
   }

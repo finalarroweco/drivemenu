@@ -317,7 +317,8 @@ function slots() {
   return out;
 }
 function saveDraft() {
-  const f = $('carForm'); if (!f) return;
+  // only read the form while the sheet is open; a form left in the closed sheet would wipe details added meanwhile (e.g. by voice)
+  const f = $('carForm'); if (!f || $('sheetBg').classList.contains('hidden')) return;
   draft = Object.fromEntries(new FormData(f).entries());
   const sl = $('slot'); if (sl) slotIso = sl.value;
 }
