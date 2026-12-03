@@ -273,9 +273,15 @@
     if (!listening) setState('');
     paintTx(); paintSum();
   }
+  // on the live site the button only shows when the link has ?voice=1 (testing); the test site always shows it
+  function enabled() {
+    try { if (/[?&]voice=1\b/.test(location.search)) sessionStorage.setItem('dm-voice', '1'); if (/[?&]voice=0\b/.test(location.search)) sessionStorage.removeItem('dm-voice'); } catch (e) {}
+    let on = false; try { on = sessionStorage.getItem('dm-voice') === '1'; } catch (e) {}
+    return window.DM_ENV !== 'prod' || on;
+  }
   function sync() {
     if (!ready) return;
-    const show = !!(R && R.is_open && canOrder() && items.length);
+    const show = !!(enabled() && R && R.is_open && canOrder() && items.length);
     el('vBtn').classList.toggle('hidden', !show);
     el('vBtn').classList.toggle('solo', !cartCount());
     paintSum();
