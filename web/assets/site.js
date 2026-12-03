@@ -6,7 +6,7 @@
   const ICON = {
     car: '<path d="M4 16V12.5L6 8a2 2 0 0 1 1.8-1.2h8.4A2 2 0 0 1 18 8l2 4.5V16z"/><path d="M6 16v2M18 16v2"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-    check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+    check: '<path d="M5 12.5l4.2 4.2L19 7"/>', minus: '<path d="M7 12h10"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8A4 4 0 0 1 10.7 11l.8-1-1-2z"/>',
     ig: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/>',
     pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -44,7 +44,7 @@
       <div class="cols">
         <div><a class="s-logo" href="/"><i>${svg('car')}</i><span data-i18n="brand"></span></a><p data-i18n="f_about"></p><p style="color:var(--s-ink);font-weight:700" data-i18n="f_by"></p></div>
         <div><h4 data-i18n="f_pages"></h4>${pages.map(([h, k]) => `<a href="${h}" data-i18n="${k}"></a>`).join('')}</div>
-        <div><h4 data-i18n="f_reach"></h4><a data-wa="ask" target="_blank" rel="noopener"><span data-i18n="ct_wa"></span> · <span dir="ltr">+968 7745 5995</span></a><a href="https://instagram.com/${IG}" target="_blank" rel="noopener" dir="ltr">@${IG}</a><a href="/contact" data-i18n="f_place"></a></div>
+        <div><h4 data-i18n="f_reach"></h4><a data-wa="ask" target="_blank" rel="noopener"><span data-i18n="ct_wa"></span> · <span class="ltr">+968 7745 5995</span></a><a href="https://instagram.com/${IG}" target="_blank" rel="noopener"><span data-i18n="ct_ig"></span> · <span class="ltr">@${IG}</span></a><a href="/contact" data-i18n="f_place"></a></div>
       </div>
       <div class="bottom"><span>© <span id="sYear"></span> DriveMenu · <span data-i18n="f_rights"></span></span><span><a href="/privacy" data-i18n="privacy"></a><a href="/terms" data-i18n="terms"></a></span></div>
     </div></footer>
