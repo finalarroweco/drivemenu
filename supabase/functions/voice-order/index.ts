@@ -1,7 +1,7 @@
 // Voice ordering: turns what the customer said into cart actions for the menu page.
 // GET  -> { server: true|false }  (true when an OpenAI key is set; otherwise the page uses the phone's own speech recognition)
-// POST { slug, audio (base64), mime, lang, pending, cart } or { slug, text, ... }
-//   -> { transcript, actions: [{type:'add', id, qty, opts, note} | {type:'remove', id} | {type:'info', field, value} | {type:'checkout'}], ask }
+// POST { slug, audio (base64), mime, lang, previous, details, pending, cart } or { slug, text, ... }
+//   -> { transcript, actions: [{type:'add', id, qty, opts, note} | {type:'remove', id} | {type:'info', field, value} | {type:'checkout'} | {type:'unknown', said}], ask }
 // Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-transcribe).
 // The audio is never stored. Every id the AI returns is checked against the restaurant's real menu.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -19,13 +19,13 @@ const KEY = Deno.env.get("OPENAI_API_KEY") || "";
 const MODEL = Deno.env.get("VOICE_MODEL") || "gpt-4.1-mini";
 const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-transcribe";
 
-// simple per-instance limit: 20 requests / 5 minutes per caller
+// simple per-instance limit: 40 requests / 5 minutes per caller
 const hits = new Map<string, number[]>();
 function limited(ip: string) {
   const now = Date.now(), list = (hits.get(ip) || []).filter((t) => now - t < 300_000);
   list.push(now); hits.set(ip, list);
   if (hits.size > 5000) hits.clear();
-  return list.length > 20;
+  return list.length > 40;
 }
 
 // the item name must really resemble what the customer said, so the AI cannot swap Americano for Karak
@@ -36,6 +36,15 @@ function resembles(said: string, it: { name_ar: string; name_en: string }) {
   const s = normA(said).filter((w) => !GENERIC.has(w)); if (!s.length) return true;
   const n = [...normA(it.name_ar), ...normA(it.name_en)].filter((w) => !GENERIC.has(w));
   return s.some((a) => n.some((b) => a === b || (Math.min(a.length, b.length) >= 4 && lev(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 4))) || (b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))));
+}
+
+// tidy customer details: digits to 0-9, Omani phone without country code, plate as "1234 AB"
+const AD: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9", "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9" };
+function cleanInfo(field: string, v: string) {
+  v = v.replace(/[٠-٩۰-۹]/g, (d) => AD[d]).trim();
+  if (field === "phone") { let d = v.replace(/\D/g, ""); if (d.startsWith("00968")) d = d.slice(5); else if (d.startsWith("968") && d.length === 11) d = d.slice(3); return d.slice(0, 15); }
+  if (field === "car_plate") { const m = v.match(/(\d{1,5})\s*([A-Za-z\u0621-\u064a](?:\s?[A-Za-z\u0621-\u064a])?)?/); return m ? (m[1] + (m[2] ? " " + m[2].replace(/\s+/g, " ").toUpperCase() : "")) : v.slice(0, 20); }
+  return v.slice(0, 40);
 }
 
 type Item = { id: string; name_ar: string; name_en: string; is_available: boolean; options: any[] | null };
@@ -65,7 +74,7 @@ Deno.serve(async (req) => {
     const fd = new FormData();
     fd.append("file", new Blob([bytes], { type: mime }), "order." + ext);
     fd.append("model", STT);
-    fd.append("prompt", "طلب من مطعم في عُمان باللهجة الخليجية. أسماء الأصناف: " + items.slice(0, 120).map((i) => `${i.name_ar} (${i.name_en})`).join("، "));
+    fd.append("prompt", "طلب من مطعم في عُمان باللهجة الخليجية، فيه أصناف ومعلومات الزبون: الاسم ورقم الجوال ونوع السيارة ولونها ورقم اللوحة. اكتب الأرقام بالأرقام مثل 91234567 و 12345 ب. أسماء الأصناف: " + items.slice(0, 120).map((i) => `${i.name_ar} (${i.name_en})`).join("، "));
     const tr = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
     if (!tr.ok) return json({ error: "STT_FAILED", status: tr.status }, 502);
     transcript = String((await tr.json()).text || "").trim();
@@ -82,14 +91,22 @@ Return ONLY JSON: {"actions":[...],"ask":null|{"item_id","group_id","qty","opts"
 Action types:
 - {"type":"add","id":"<menu item id>","said":"<the exact words the customer used for this item>","qty":n,"opts":{"<group id>":["<choice id>"]},"note":"<short note in the customer's language or empty>"}
 - {"type":"remove","id":"<menu item id>"}
-- {"type":"info","field":"name"|"phone"|"car_plate"|"car_make"|"car_color","value":"..."}  (phone: digits only; car_make like "Toyota Land Cruiser"; car_color in Arabic like "أبيض")
+- {"type":"info","field":"name"|"phone"|"car_plate"|"car_make"|"car_color","value":"..."}
 - {"type":"checkout"} when the customer says they are done.
 - {"type":"unknown","said":"<the words>"} for something the customer asked for that is NOT on this menu.
 Rules: use ONLY ids from the menu below; never invent items or choices. NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
 Put modifiers that are not menu options (sugar, no ice, extra hot...) in "note". Quantity words: واحد=1, اثنين/ثنتين/كوبين=2, ثلاثة=3, etc. A number followed by قطع/قطعة/حبة refers to a pieces/size choice, not the quantity.
 If a required single-choice option was not said, add the item with that group left out of "opts" (the app will ask). Never fill "pieces" groups.
-If the customer answers a pending question (given below) with just a choice, return {"type":"add"} for that pending item with the chosen option.`;
-  const user = JSON.stringify({ said: transcript, pending: body.pending || null, cart: body.cart || [], menu: compact });
+If the customer answers a pending question (given below) with just a choice, return {"type":"add"} for that pending item with the chosen option.
+The customer talks continuously and the app sends one phrase at a time: "said" is the NEW phrase; "previous" is what they said just before and was ALREADY handled, so never repeat its items. Use "previous" and "known_details" only to understand fragments: e.g. previous "سيارتي لاندكروزر" + said "بيضاء رقمها 12345 ب" -> car_color أبيض and car_plate "12345 ب"; a bare colour right after talking about the car is car_color; a bare 8-digit number starting with 7 or 9 is the phone.
+Customer details - always extract every one that appears, even inside a long sentence:
+- name: the person's name after اسمي / انا / باسم / my name is (just the name, no extra words).
+- phone: Omani mobile, 8 digits starting with 7 or 9 (drop +968 / 00968). Convert spoken or Arabic-Indic digits to 0-9 (تسعة ثمانية سبعة... -> 987...; ٩٩٨ -> 998).
+- car_make: brand and/or model as said, written nicely (e.g. "تويوتا لاندكروزر", "Nissan Patrol", "لكزس").
+- car_color: one colour word in Arabic (أبيض، أسود، فضي، رمادي، أحمر، أزرق، كحلي، أخضر، بني، ذهبي، بيج، عنابي...); convert English colours to Arabic.
+- car_plate: 1 to 5 digits plus optional 1-2 letters (Arabic or English), e.g. "12345 ب" or "4521 AR" or "6432 ح ر". Spoken digits become numbers. Do not confuse it with the phone.
+Return an "info" action for each detail found in "said" (also when it corrects a known one).`;
+  const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, pending: body.pending || null, cart: body.cart || [], menu: compact });
   const ai = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
@@ -116,7 +133,7 @@ If the customer answers a pending question (given below) with just a choice, ret
     else if (a?.type === "add" && byId.has(a.id)) actions.push({ type: "add", id: a.id, qty: Math.max(1, Math.min(20, parseInt(a.qty) || 1)), opts: validOpts(byId.get(a.id)!, a.opts), note: String(a.note || "").slice(0, 120) });
     else if (a?.type === "remove" && byId.has(a.id)) actions.push({ type: "remove", id: a.id });
     else if (a?.type === "info" && ["name", "phone", "car_plate", "car_make", "car_color"].includes(a.field) && a.value)
-      actions.push({ type: "info", field: a.field, value: a.field === "phone" ? String(a.value).replace(/\D/g, "").slice(0, 15) : String(a.value).slice(0, 40) });
+      actions.push({ type: "info", field: a.field, value: cleanInfo(a.field, String(a.value)) });
     else if (a?.type === "checkout") actions.push({ type: "checkout" });
     else if (a?.type === "unknown" && a.said) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
   }

@@ -77,7 +77,7 @@
     let m;
     if ((m = take(/ و?(?:رقم(?: الجوال| التلفون| الموبايل)?|جوالي|تلفوني|موبايلي|رقمي|phone(?: number)?|mobile|my number is|number)(?: هو| is)? ((?:\d ?){7,12})/))) actions.push({ type: 'info', field: 'phone', value: m[1].replace(/\D/g, '') });
     else if ((m = take(/ ([79](?: ?\d){7}) /))) actions.push({ type: 'info', field: 'phone', value: m[1].replace(/\D/g, '') });
-    if ((m = take(/ و?(?:رقم السياره|رقم سيارتي|رقمها|نمرتها|نمره|النمره|نمرة|لوحه|لوحتي|اللوحه|رقم اللوحه|plate(?: number)?|car number)(?: هو| is)? (\d{1,5})(?: ([a-z]|[ء-ي]{1,2}))?(?= )/))) actions.push({ type: 'info', field: 'car_plate', value: (m[1] + (m[2] ? ' ' + m[2] : '')).toUpperCase() });
+    if ((m = take(/ و?(?:رقم السياره|رقم سيارتي|رقمها|نمرتها|نمره|النمره|نمرة|لوحه|لوحتي|اللوحه|رقم اللوحه|plate(?: number)?|car number)(?: هو| is)? (\d{1,5})(?: ([a-z]|[ء-ي]{1,2}))?(?: ([a-z]|[ء-ي]))?(?= )/))) actions.push({ type: 'info', field: 'car_plate', value: (m[1] + (m[2] ? ' ' + m[2] : '') + (m[3] ? ' ' + m[3] : '')).toUpperCase() });
     if ((m = take(/ (?:اسمي|انا اسمي|الاسم|باسم|my name is|name is|this is) ([ء-يa-z]{2,})(?: ([ء-يa-z]{2,}))?/))) {
       const stop = /^(رقم|و|جوال|جوالي|سياره|سيارتي|لوحه|and|number|phone|car|ابي|بدي|my)$/;
       const nm = [m[1], m[2]].filter((w, i, a) => w && !stop.test(w) && !stop.test(strip(w)) && !(i === 1 && stop.test(strip(a[0] || '')))).join(' ');
@@ -212,6 +212,7 @@
   .vask{background:#FFF4EE;border:1px solid #F7C9B4;border-radius:16px;padding:12px 14px;margin:8px 0}
   .vask b{display:block;margin-bottom:8px}
   .vask .ch{display:flex;flex-wrap:wrap;gap:8px}.vask .ch button{border:1px solid var(--brand);background:#fff;color:var(--brand-d,#C2410C);border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer}
+.vdet{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.vdet span{display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border-radius:999px;background:#F4F1EC;font-size:.85rem;color:var(--muted)}.vdet span.ok{background:#E3F3E8;color:#1F7A45;font-weight:700}.vdet span b{font-weight:800}
   .vlog{display:grid;gap:8px;margin:10px 0}
   .vli{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#F3FAF5;border:1px solid #D6EEDD;animation:vpop .35s ease-out}
   .vli.info{background:#F4F1EC;border-color:#E8E1D6}.vli.warn{background:#FFF6E5;border-color:#F3DDA9}
@@ -245,6 +246,7 @@
           <div class="vstate" id="vState"></div><div class="vlevel" id="vLevel" hidden><i></i></div>
           <div class="vtx" id="vTx"></div>
           <div id="vAsk"></div>
+          <div class="vdet" id="vDet"></div>
           <div class="vlog" id="vLog"></div>
           <form class="vtype" id="vType"><input id="vIn" autocomplete="off" enterkeyhint="send"><button type="submit" id="vSend"></button></form>
           <p class="vhint" id="vHint"></p>
@@ -278,7 +280,7 @@
     el('vBtn').classList.toggle('solo', !cartCount());
     paintSum();
   }
-  function open() { el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
+  function open() { el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
   function close() { if (session) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
   function setState(t) { el('vState').textContent = t || (supportsVoice() ? L('اكبس على المايك واحكي طلبك', 'Tap the mic and say your order') : ''); }
   function supportsVoice() { return !!((server && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition); }
@@ -373,7 +375,7 @@
       const rms = Math.sqrt(sum / buf.length), now = Date.now();
       el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
       if (rms > 6) { speaking = true; lastVoice = now; }
-      if (speaking && now - lastVoice > 800 && now - segStart > 900) { speaking = false; cut(); }
+      if (speaking && now - lastVoice > 1200 && now - segStart > 900) { speaking = false; cut(); }
       else if (!speaking && now - segStart > 8000) { recr.onstop = null; recr.stop(); newRec(); } // drop long silence
       else if (now - segStart > 20000) cut();
       if (session) raf = requestAnimationFrame(tick);
@@ -385,12 +387,14 @@
     try {
       const b64 = blob ? await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); }) : null;
       if (text) setState(L('لحظة… عم أفهم طلبك', 'One moment… understanding your order'));
-      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, text: text || undefined, mime: blob ? blob.type : undefined, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
+      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, text: text || undefined, mime: blob ? blob.type : undefined, previous: finals.slice(-3).join(' '), details: details(), lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'failed');
       if (j.transcript && !text) { finals.push(j.transcript); showText(finals.join(' '), ''); }
       if (text) setState('');
       const acts = (j.actions || []).slice();
+      const said = j.transcript || text || '';
+      if (said) { const prev = finals.slice(-2, -1).join(' '); const loc = parse((prev ? prev + ' ' : '') + said, [], null).actions.filter(a => a.type === 'info'); for (const a of loc) if (!acts.some(b => b.type === 'info' && b.field === a.field) && !(draft && draft[a.field])) acts.push(a); }
       if (j.transcript && !acts.some(a => a.type === 'checkout') && parse(j.transcript, [], null).actions.some(a => a.type === 'checkout')) acts.push({ type: 'checkout' });
       if (acts.length) apply(acts); else if (j.transcript) handleText(j.transcript);
     } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
@@ -439,12 +443,19 @@
     el('vAsk').innerHTML = `<div class="vask"><b>${esc(App.L(it, 'name'))}: ${L('اختار النكهات من هون', 'pick the flavours here')}</b><div class="ch"><button id="vPick">${L('اختار القطع', 'Choose pieces')}</button></div></div>`;
     el('vPick').onclick = () => { el('vAsk').innerHTML = ''; close(); openPicker(it.id); };
   }
+  const DET = () => [['name', L('الاسم', 'Name')], ['phone', L('الجوال', 'Mobile')], ...(mode === 'car' ? [['car_make', L('السيارة', 'Car')], ['car_color', L('اللون', 'Colour')], ['car_plate', L('رقم اللوحة', 'Plate')]] : [])];
+  function details() { const d = Object.assign({}, typeof getCar === 'function' ? getCar() : {}, draft || {}); const o = {}; for (const [k] of DET()) if (d[k]) o[k] = d[k]; return o; }
+  function paintDet() {
+    if (!ready) return; const d = details();
+    el('vDet').innerHTML = DET().map(([k, lb]) => `<span class="${d[k] ? 'ok' : ''}">${d[k] ? '✓' : '○'} ${lb}${d[k] ? ': <b>' + esc(d[k]) + '</b>' : ''}</span>`).join('');
+  }
   function setInfo(field, value) {
     draft = Object.assign({}, typeof getCar === 'function' ? getCar() : {}, draft, { [field]: value });
     // the checkout form may already be on the page (sheet opened before); put the value there too so it is not read back empty
     const inp = document.querySelector(`#carForm [name="${field}"]`); if (inp) inp.value = value;
     const label = { name: L('الاسم', 'Name'), phone: L('الجوال', 'Mobile'), car_plate: L('رقم السيارة', 'Plate'), car_make: L('السيارة', 'Car'), car_color: L('اللون', 'Colour') }[field] || field;
     addLog('info', `${label}: ${value}`, L('انحفظ لصفحة الطلب', 'saved for checkout'));
+    paintDet();
   }
   function addLog(kind, title, sub, undo) { log.unshift({ kind, title, sub, undo }); renderLog(); }
   function renderLog() {
