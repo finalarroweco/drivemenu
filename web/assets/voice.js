@@ -255,7 +255,7 @@
     el('vClose').onclick = close;
     el('vBg').onclick = e => { if (e.target === el('vBg')) close(); };
     el('vMic').onclick = () => (session ? stop() : start());
-    el('vType').onsubmit = e => { e.preventDefault(); const v = el('vIn').value.trim(); if (!v) return; el('vIn').value = ''; showText(v, ''); handleText(v); };
+    el('vType').onsubmit = e => { e.preventDefault(); const v = el('vIn').value.trim(); if (!v) return; el('vIn').value = ''; showText(v, ''); if (server) sendSegment(null, v); else handleText(v); };
     el('vReview').onclick = () => { close(); if (cartCount()) openSheet(); };
     document.addEventListener('langchange', () => { texts(); sync(); });
     texts();
@@ -356,6 +356,7 @@
     if (!session) { ms.getTracks().forEach(t => t.stop()); return; }
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
     const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 512;
+    try { await ac.resume(); } catch (e) {}
     ac.createMediaStreamSource(ms).connect(an);
     const buf = new Uint8Array(an.fftSize);
     let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve();
@@ -380,15 +381,17 @@
     tick();
     vad = { stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
-  async function sendSegment(blob) {
+  async function sendSegment(blob, text) {
     try {
-      const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, mime: blob.type, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
+      const b64 = blob ? await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); }) : null;
+      if (text) setState(L('لحظة… عم أفهم طلبك', 'One moment… understanding your order'));
+      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, text: text || undefined, mime: blob ? blob.type : undefined, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'failed');
-      if (j.transcript) { finals.push(j.transcript); showText(finals.join(' '), ''); }
+      if (j.transcript && !text) { finals.push(j.transcript); showText(finals.join(' '), ''); }
+      if (text) setState('');
       if (j.actions && j.actions.length) apply(j.actions); else if (j.transcript) handleText(j.transcript);
-    } catch (e) { setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
+    } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
   // ---------- applying what was understood ----------

@@ -2,7 +2,7 @@
 // GET  -> { server: true|false }  (true when an OpenAI key is set; otherwise the page uses the phone's own speech recognition)
 // POST { slug, audio (base64), mime, lang, pending, cart } or { slug, text, ... }
 //   -> { transcript, actions: [{type:'add', id, qty, opts, note} | {type:'remove', id} | {type:'info', field, value} | {type:'checkout'}], ask }
-// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-mini-transcribe).
+// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-transcribe).
 // The audio is never stored. Every id the AI returns is checked against the restaurant's real menu.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) =>
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KEY = Deno.env.get("OPENAI_API_KEY") || "";
 const MODEL = Deno.env.get("VOICE_MODEL") || "gpt-4.1-mini";
-const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-mini-transcribe";
+const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-transcribe";
 
 // simple per-instance limit: 20 requests / 5 minutes per caller
 const hits = new Map<string, number[]>();
