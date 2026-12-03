@@ -24,7 +24,7 @@ Object.assign(I18N.ar, {
   w3: 'قريبين منك', w3_d: 'فريق بعُمان، ودعم بالواتساب بنفس ساعات شغلك.',
   w4: 'بدون أجهزة خاصة', w4_d: 'أي جوال أو تابلت أو كمبيوتر. ونجهّز لك المنيو وندرّب موظفينك.',
   h_price_t: 'سعر واضح، بدون مفاجآت', h_price_d: 'الباقة الكاملة فيها كل الخدمات الثمانية، أو اختار اللي تحتاجه بس.',
-  h_price_full: 'الباقة الكاملة', h_price_instead: 'بدل 1,430',
+  h_price_full: 'الباقة الكاملة', h_price_instead: 'بدل 1,270',
   h_offer: 'مطعم جديد؟ الباقة الكاملة بـ 599 ر.ع بأول سنة، إذا اشتركت قبل الافتتاح أو بأول 3 شهور منه.',
   h_band_t: 'جاهز تخلّي زبونك يطلب أسهل؟', h_band_d: 'كلّمنا على الواتساب ونوريك النظام على مطعمك.',
   // services (shared names)
@@ -101,7 +101,7 @@ Object.assign(I18N.en, {
   w3: 'Close to you', w3_d: 'A team in Oman, with WhatsApp support during your hours.',
   w4: 'No special hardware', w4_d: 'Any phone, tablet or computer. We set up your menu and train your staff.',
   h_price_t: 'Clear pricing, no surprises', h_price_d: 'Everything includes all eight services, or pick only what you need.',
-  h_price_full: 'Everything', h_price_instead: 'instead of 1,430',
+  h_price_full: 'Everything', h_price_instead: 'instead of 1,270',
   h_offer: 'Opening a new restaurant? Everything for 599 OMR in the first year if you subscribe before opening or within 3 months of it.',
   h_band_t: 'Ready to make ordering easier?', h_band_d: 'Message us on WhatsApp and we’ll show you the system on your own menu.',
   s_drive: 'Drive-thru', s_tables: 'Table ordering', s_pickup: 'Pickup', s_emenu: 'E-menu', s_pos: 'POS', s_kds: 'Kitchen display', s_inv: 'Inventory', s_loy: 'Loyalty & customers',
