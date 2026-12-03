@@ -390,7 +390,9 @@
       if (!r.ok) throw new Error(j.error || 'failed');
       if (j.transcript && !text) { finals.push(j.transcript); showText(finals.join(' '), ''); }
       if (text) setState('');
-      if (j.actions && j.actions.length) apply(j.actions); else if (j.transcript) handleText(j.transcript);
+      const acts = (j.actions || []).slice();
+      if (j.transcript && !acts.some(a => a.type === 'checkout') && parse(j.transcript, [], null).actions.some(a => a.type === 'checkout')) acts.push({ type: 'checkout' });
+      if (acts.length) apply(acts); else if (j.transcript) handleText(j.transcript);
     } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
@@ -405,6 +407,7 @@
       if (a.type === 'clear') { cart = {}; saveCart(); addLog('info', L('فضّيت السلة', 'Cart cleared')); continue; }
       if (a.type === 'answer' && pending) { const p = pending; pending = null; el('vAsk').innerHTML = ''; setState(''); p.opts[p.groupId] = [a.choice]; addItem(p.item, p.qty, p.opts, p.note); continue; }
       if (a.type === 'info') { setInfo(a.field, a.value); continue; }
+      if (a.type === 'unknown') { addLog('warn', '«' + a.said + '»', L('مش موجود بالمنيو', 'is not on the menu')); continue; }
       if (a.type === 'checkout') { setTimeout(() => { if (!pending && cartCount()) { close(); openSheet(); } }, 900); continue; }
       const it = items.find(i => i.id === (a.id || a.item_id)); if (!it) continue;
       if (a.type === 'remove') { let n = 0; for (const k in cart) if (cart[k].id === it.id) { n += cart[k].qty; delete cart[k]; } saveCart(); addLog('info', L('شلت ', 'Removed ') + App.L(it, 'name'), n ? '' : L('ما كان بالسلة', 'was not in the cart')); continue; }
