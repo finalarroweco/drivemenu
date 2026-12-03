@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FBF7F2">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Menu</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/font-staff.css">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<style>
+  /* E-menu: display-only menu for a tablet on the table or counter */
+  :root { --em-bg: #FBF7F2; --em-line: #ECE4D8; --em-soft: #FBE4D9; --em-brand: #E2552B; --em-brand-d: #C2410C; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--em-bg); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .em { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100dvh; }
+  .em > * { min-width: 0; }
+  .rail { background: #fff; border-inline-end: 1px solid var(--em-line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { padding: 22px 18px 16px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; border-bottom: 1px solid var(--em-line); }
+  .brand .lg { width: 84px; height: 84px; border-radius: 24px; object-fit: cover; background: var(--em-soft); display: grid; place-items: center; font-size: 36px; border: 1px solid var(--em-line); }
+  .brand h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; } .brand small { color: var(--muted); }
+  .cats { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; scrollbar-width: none; }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 1.02rem; color: var(--ink); cursor: pointer; text-align: start; }
+  .cat .th { width: 46px; height: 46px; border-radius: 14px; flex: none; background: #F3ECE3; display: grid; place-items: center; overflow: hidden; font-weight: 800; color: var(--em-brand-d); }
+  .cat .th img { width: 100%; height: 100%; object-fit: cover; }
+  .cat.on { background: var(--em-brand); color: #fff; } .cat.on .th { box-shadow: 0 0 0 2px #fff; }
+  .rfoot { padding: 12px; border-top: 1px solid var(--em-line); display: flex; gap: 8px; justify-content: center; }
+  .rbtn { height: 44px; min-width: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--em-line); background: #fff; font: inherit; font-weight: 800; cursor: pointer; display: grid; place-items: center; color: var(--ink); }
+  .rbtn svg { width: 20px; height: 20px; }
+  main { overflow-y: auto; min-height: 0; scroll-behavior: smooth; padding: 0 28px 40px; }
+  .sec { padding-top: 26px; scroll-margin-top: 0; }
+  .sec h2 { position: sticky; top: 0; z-index: 2; margin: 0 -28px 16px; padding: 14px 28px; background: rgba(251,247,242,.94); backdrop-filter: blur(8px); font-size: 1.6rem; font-weight: 800; display: flex; align-items: baseline; gap: 10px; }
+  .sec h2 small { color: var(--muted); font-size: .9rem; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+  .it { background: #fff; border-radius: 22px; overflow: hidden; border: 1px solid var(--em-line); cursor: pointer; display: flex; flex-direction: column; transition: transform .15s; }
+  .it:active { transform: scale(.98); }
+  .it .ph { position: relative; aspect-ratio: 4 / 3; background: linear-gradient(135deg, #FCEADF, #F3E6D8); display: grid; place-items: center; font-size: 2.6rem; font-weight: 800; color: var(--em-brand); }
+  .it .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .it .bd { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .it h3 { margin: 0; font-size: 1.12rem; line-height: 1.4; }
+  .it p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .it .pr { margin-top: auto; padding-top: 6px; font-weight: 800; font-size: 1.2rem; color: var(--em-brand-d); }
+  .it.off { opacity: .55; } .it.off .ph::after { content: attr(data-off); position: absolute; inset-inline-start: 12px; top: 12px; background: #fff; color: var(--ink); font-size: .85rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; z-index: 1; }
+  .badge2 { position: absolute; inset-inline-end: 12px; top: 12px; z-index: 1; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: .82rem; font-weight: 800; }
+  .mny { display: inline-flex; align-items: center; gap: 4px; direction: ltr; } .mny .rial { width: .95em; height: .95em; }
+  /* detail */
+  .dbg { position: fixed; inset: 0; z-index: 50; background: rgba(40,25,15,.45); display: grid; place-items: center; padding: 24px; }
+  .dbg.hidden { display: none; }
+  .dt { background: #fff; border-radius: 30px; width: min(880px, 100%); max-height: calc(100dvh - 48px); overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; box-shadow: 0 40px 90px rgba(40,25,15,.3); }
+  .dt .img { background: linear-gradient(135deg, #FCEADF, #F3E6D8); min-height: 320px; position: relative; display: grid; place-items: center; font-size: 4rem; font-weight: 800; color: var(--em-brand); }
+  .dt .img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .dt .tx { padding: 30px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .dt h2 { margin: 0; font-size: 1.8rem; line-height: 1.3; } .dt .desc { color: var(--muted); line-height: 1.8; margin: 0; font-size: 1.05rem; }
+  .dt .price { font-size: 1.8rem; font-weight: 800; color: var(--em-brand-d); }
+  .og { border-top: 1px solid var(--em-line); padding-top: 12px; } .og b { display: block; margin-bottom: 8px; }
+  .og .ch { display: flex; flex-wrap: wrap; gap: 8px; } .og .ch > span { background: var(--em-bg); border: 1px solid var(--em-line); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: .92rem; }
+  .og .ch > span em { font-style: normal; color: var(--em-brand-d); font-weight: 800; margin-inline-start: 4px; }
+  .dx { position: absolute; top: 16px; inset-inline-start: 16px; z-index: 2; width: 48px; height: 48px; border-radius: 50%; border: 0; background: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,.15); }
+  .ask { margin-top: auto; background: var(--em-soft); color: #7A2E12; border-radius: 16px; padding: 14px 16px; font-weight: 700; text-align: center; }
+  .msg { height: 100dvh; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); font-size: 1.1rem; }
+  .msg b { display: block; color: var(--ink); font-size: 1.5rem; margin-bottom: 8px; }
+  /* phones and portrait tablets: categories on top */
+  @media (max-width: 760px), (orientation: portrait) and (max-width: 900px) {
+    .em { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .rail { border: 0; border-bottom: 1px solid var(--em-line); }
+    .brand { flex-direction: row; padding: 12px 16px; text-align: start; border: 0; } .brand .lg { width: 52px; height: 52px; border-radius: 16px; font-size: 24px; } .brand div { flex: 1; }
+    .cats { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 0 12px 12px; flex: none; }
+    .cat { flex: none; padding: 6px 12px 6px 6px; } .cat .th { width: 36px; height: 36px; border-radius: 10px; }
+    .rfoot { display: none; } .brand .rfoot2 { display: flex !important; gap: 6px; }
+    main { padding: 0 16px 30px; } .sec h2 { margin: 0 -16px 14px; padding: 12px 16px; font-size: 1.35rem; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .dt { grid-template-columns: 1fr; } .dt .img { min-height: 220px; } .dt .tx { padding: 22px; }
+  }
+  .rfoot2 { display: none !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="dbg hidden" id="dbg"><div class="dt" id="dt" role="dialog" aria-modal="true"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/i18n.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+const $ = id => document.getElementById(id), esc = App.esc, t = k => App.t(k), LL = (a, e) => App.lang === 'ar' ? a : e;
+const slug = (location.pathname.match(/^\/e\/([^/?#]+)/) || [])[1] || new URLSearchParams(location.search).get('r');
+const CACHE = 'emenu:' + slug, IDLE_MS = 90000, REFRESH_MS = 60000;
+const RIAL = '<svg class="rial" viewBox="6 13.5 30 23" aria-hidden="true"><path d="M26.2 20.6C25.5 17 22.5 15.5 20.2 15.6C17 15.8 15.2 18.6 15.6 22C16 26.5 20 31 24 34.8M7 29.2H34.6M7 35H34.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+const BADGES = { top_seller: ['🔥', 'الأكثر مبيعاً', 'Top seller'], top_rated: ['⭐', 'الأعلى تقييماً', 'Top rated'], new: ['✨', 'جديد', 'New'] };
+const ICON = {
+  full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  top: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'
+};
+let R = null, cats = [], items = [], groups = [], idleT = null, active = null;
+const DEFAULT_LANG = App.lang;
+
+function money(v) {
+  const cur = (R && R.currency) || 'OMR', d = ['OMR', 'KWD', 'BHD', 'JOD'].includes(cur) ? 3 : 2;
+  return `<span class="mny">${cur === 'OMR' ? RIAL : esc(cur) + ' '}<span class="num">${Number(v || 0).toFixed(d)}</span></span>`;
+}
+function initial(s) { return esc((s || '?').trim().charAt(0)); }
+
+async function fetchAll() {
+  const { data: r, error } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_suspended,kind_ar,kind_en').eq('slug', slug).maybeSingle();
+  if (error) throw error;
+  if (!r) return { missing: true };
+  const [sv, c, m] = await Promise.all([
+    sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', r.id),
+    sb.from('categories').select('*').eq('restaurant_id', r.id).order('sort_order').order('created_at'),
+    sb.from('menu_items').select('*').eq('restaurant_id', r.id).order('sort_order').order('created_at')
+  ]);
+  const on = (sv.data || []).some(s => s.service === 'emenu' && s.active && (!s.until || new Date(s.until) > new Date()));
+  return { r, on, cats: c.data || [], items: m.data || [] };
+}
+function msg(title, sub) { $('root').innerHTML = `<div class="msg"><div><b>${title}</b>${sub || ''}</div></div>`; }
+
+async function load(first) {
+  let d = null;
+  try { d = await fetchAll(); try { if (!d.missing) localStorage.setItem(CACHE, JSON.stringify(d)); } catch (e) {} }
+  catch (e) { try { d = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (x) {} if (!d) { if (first) msg('⚠️', `<div>${LL('تعذّر تحميل المنيو. تأكد من الإنترنت.', 'Could not load the menu. Check the internet connection.')}</div>`); return; } }
+  if (d.missing) return msg(t('not_found'));
+  if (d.r.is_suspended) return msg(esc(App.L(d.r, 'name')), `<div>${t('suspended_msg')}</div>`);
+  if (!d.on) return msg(esc(App.L(d.r, 'name')), `<div>${LL('خدمة المنيو الإلكتروني غير مفعّلة لهذا المطعم.', 'The e-menu service is not active for this restaurant.')}</div>`);
+  const sig = JSON.stringify([d.r, d.cats, d.items]);
+  if (!first && sig === load.sig) return;
+  load.sig = sig; R = d.r; cats = d.cats; items = d.items;
+  render();
+}
+
+function render() {
+  document.title = App.L(R, 'name') + ' · ' + LL('المنيو', 'Menu');
+  groups = cats.map(c => ({ c, list: items.filter(i => i.category_id === c.id) })).filter(g => g.list.length);
+  const loose = items.filter(i => !i.category_id || !cats.find(c => c.id === i.category_id));
+  if (loose.length) groups.push({ c: { id: 'other', name_ar: 'أخرى', name_en: 'Other' }, list: loose });
+  const keepY = $('main') ? $('main').scrollTop : 0;
+  $('root').innerHTML = `<div class="em">
+    <aside class="rail">
+      <div class="brand">${R.logo_url ? `<img class="lg" src="${esc(R.logo_url)}" alt="">` : `<div class="lg">🍽</div>`}
+        <div><h1>${esc(App.L(R, 'name'))}</h1>${App.L(R, 'kind') ? `<small>${esc(App.L(R, 'kind'))}</small>` : ''}</div>
+        <div class="rfoot2"><button class="rbtn" data-lang>${App.lang === 'ar' ? 'EN' : 'ع'}</button></div></div>
+      <nav class="cats">${groups.map((g, k) => { const im = g.list.find(i => i.image_url); return `<button class="cat ${k ? '' : 'on'}" data-cat="${esc(g.c.id)}"><span class="th">${im ? `<img src="${esc(im.image_url)}" alt="">` : initial(App.L(g.c, 'name'))}</span><span>${esc(App.L(g.c, 'name'))}</span></button>`; }).join('')}</nav>
+      <div class="rfoot"><button class="rbtn" data-lang>${App.lang === 'ar' ? 'English' : 'عربي'}</button><button class="rbtn" id="btnFull" aria-label="${LL('ملء الشاشة', 'Full screen')}">${ICON.full}</button><button class="rbtn" id="btnTop" aria-label="${LL('للأعلى', 'Top')}">${ICON.top}</button></div>
+    </aside>
+    <main id="main">${groups.map(g => `<section class="sec" id="s-${esc(g.c.id)}" data-sec="${esc(g.c.id)}"><h2>${esc(App.L(g.c, 'name'))}<small>${g.list.length}</small></h2><div class="grid">${g.list.map(card).join('')}</div></section>`).join('')}
+      ${!items.length ? `<div class="msg" style="height:60vh">🍳 ${t('menu_empty')}</div>` : ''}</main></div>`;
+  $('main').scrollTop = keepY;
+  bind();
+}
+function card(i) {
+  const b = BADGES[i.badge];
+  return `<div class="it ${i.is_available ? '' : 'off'}" data-open="${esc(i.id)}">
+    <div class="ph" data-off="${esc(t('unavailable'))}">${i.image_url ? `<img src="${esc(i.image_url)}" alt="" loading="lazy">` : initial(App.L(i, 'name'))}${b ? `<span class="badge2">${b[0]} ${LL(b[1], b[2])}</span>` : ''}</div>
+    <div class="bd"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p>${esc(App.L(i, 'description'))}</p>` : ''}<div class="pr">${money(i.price)}</div></div></div>`;
+}
+function openItem(id) {
+  const i = items.find(x => x.id === id); if (!i) return;
+  const opts = (i.options || []).filter(g => (g.choices || []).length);
+  $('dt').innerHTML = `<div class="img">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : initial(App.L(i, 'name'))}<button class="dx" id="dx" aria-label="close">✕</button></div>
+    <div class="tx"><h2>${esc(App.L(i, 'name'))}</h2>${App.L(i, 'description') ? `<p class="desc">${esc(App.L(i, 'description'))}</p>` : ''}
+      <div class="price">${money(i.price)}</div>
+      ${!i.is_available ? `<div class="ask" style="margin:0">${t('unavailable')}</div>` : ''}
+      ${opts.map(g => `<div class="og"><b>${esc(App.L(g, 'name'))}</b><div class="ch">${g.choices.map(c => `<span>${esc(App.L(c, 'name'))}${Number(c.price) ? `<em style="direction:ltr;unicode-bidi:isolate">+${money(c.price)}</em>` : ''}</span>`).join('')}</div></div>`).join('')}
+      <div class="ask">${LL('للطلب، اطلب من الموظف 🙂', 'To order, please ask our staff 🙂')}</div></div>`;
+  $('dbg').classList.remove('hidden');
+  $('dx').onclick = closeItem;
+}
+function closeItem() { $('dbg').classList.add('hidden'); }
+$('dbg').onclick = e => { if (e.target === $('dbg')) closeItem(); };
+
+function setCat(id) { active = id; document.querySelectorAll('.cat').forEach(c => { const on = c.dataset.cat === id; c.classList.toggle('on', on); if (on) c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); }
+function bind() {
+  document.querySelectorAll('.cat').forEach(b => b.onclick = () => { const s = $('s-' + b.dataset.cat); if (s) { $('main').scrollTo({ top: s.offsetTop - 0, behavior: 'smooth' }); setCat(b.dataset.cat); lock = Date.now() + 700; } });
+  document.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openItem(el.dataset.open));
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => App.toggleLang());
+  const bf = $('btnFull'); if (bf) bf.onclick = () => { const d = document; try { d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen(); } catch (e) {} };
+  const bt = $('btnTop'); if (bt) bt.onclick = () => $('main').scrollTo({ top: 0, behavior: 'smooth' });
+  let lock = 0;
+  $('main').addEventListener('scroll', () => {
+    if (Date.now() < lock) return; let cur = null;
+    document.querySelectorAll('section[data-sec]').forEach(s => { if (s.offsetTop - $('main').scrollTop <= 120) cur = s.dataset.sec; });
+    if (!cur && groups[0]) cur = groups[0].c.id; if (cur && cur !== active) setCat(cur);
+  }, { passive: true });
+}
+
+// back to the start after the customer leaves it alone
+function resetIdle() {
+  clearTimeout(idleT);
+  idleT = setTimeout(() => { closeItem(); if (App.lang !== DEFAULT_LANG) App.setLang(DEFAULT_LANG); const m = $('main'); if (m) m.scrollTo({ top: 0 }); if (groups[0]) setCat(groups[0].c.id); }, IDLE_MS);
+}
+['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, resetIdle, { passive: true }));
+document.addEventListener('langchange', () => { if (R) render(); });
+
+// keep the tablet screen on while the menu is showing
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); load(false); } });
+
+if (!slug) msg(t('not_found')); else { load(true); keepAwake(); resetIdle(); setInterval(() => load(false), REFRESH_MS); }
+</script>
+</body>
+</html>

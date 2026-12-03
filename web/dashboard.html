@@ -786,14 +786,24 @@ async function paneTables() {
 
 // ---------- QR ----------
 function paneQR() {
-  const url = App.menuUrl(R.slug);
+  const url = App.menuUrl(R.slug), eurl = location.origin + '/e/' + R.slug;
   $('pane').innerHTML = `<div class="card qr-wrap">
     <div id="qrBox"><div id="qr"></div><div style="margin-top:10px;font-weight:700">${esc(R.name_ar)} · ${esc(R.name_en)}</div><div class="small muted">${t('tagline')}</div></div>
     <div class="stack"><h2>${t('qr_title')}</h2><p class="muted">${t('qr_hint')}</p>
       <input value="${url}" readonly dir="ltr" onclick="this.select()">
       <div class="row wrap"><button class="btn primary" id="dl">⬇ ${t('download_png')}</button><button class="btn" id="pr">🖨 ${t('print')}</button>
-      <a class="btn" href="${url}" target="_blank">${t('open_menu')} ↗</a></div></div></div>`;
+      <a class="btn" href="${url}" target="_blank">${t('open_menu')} ↗</a></div></div></div>
+    <div class="card qr-wrap" style="margin-top:20px">
+      <div><div id="qrE"></div></div>
+      <div class="stack"><h2>${LX('المنيو الإلكتروني للتابلت', 'Tablet e-menu')}</h2>
+        <p class="muted">${LX('منيو للعرض بس، بالصور وبشاشة كاملة. افتحه على تابلت الطاولة أو الكاونتر وخلّي الزبون يتصفح. يرجع لأول المنيو لحاله إذا ما حدا لمسه دقيقة ونص، والشاشة تضل شغالة.', 'Display-only menu with photos, full screen. Open it on a table or counter tablet for customers to browse. It goes back to the start after 90 seconds untouched and keeps the screen on.')}</p>
+        ${SV.has('emenu') ? '' : `<div class="badge warn" style="justify-self:start">${LX('خدمة المنيو الإلكتروني مش مفعّلة. فعّلها من «خدماتي».', 'The e-menu service is off. Turn it on in My services.')}</div>`}
+        <p class="small muted">${LX('على التابلت: امسح الكود أو افتح الرابط، وبعدين من المتصفح «إضافة للشاشة الرئيسية» عشان يفتح بشاشة كاملة.', 'On the tablet: scan the code or open the link, then use “Add to Home Screen” so it opens full screen.')}</p>
+        <input value="${eurl}" readonly dir="ltr" onclick="this.select()">
+        <div class="row wrap"><a class="btn primary" href="${eurl}" target="_blank">${LX('افتح المنيو الإلكتروني', 'Open the e-menu')} ↗</a><button class="btn" id="cpE">${LX('انسخ الرابط', 'Copy link')}</button></div></div></div>`;
   new QRCode($('qr'), { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  new QRCode($('qrE'), { text: eurl, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+  $('cpE').onclick = async () => { try { await navigator.clipboard.writeText(eurl); App.toast(LX('تم نسخ الرابط', 'Link copied'), 'ok'); } catch (e) {} };
   $('dl').onclick = () => {
     const src = $('qr').querySelector('canvas');
     const c = document.createElement('canvas'), pad = 40; c.width = 240 + pad * 2; c.height = 240 + pad * 2 + 50;

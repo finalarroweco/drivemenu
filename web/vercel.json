@@ -2,6 +2,7 @@
   "cleanUrls": true,
   "rewrites": [
     { "source": "/r/:slug", "destination": "/menu" },
+    { "source": "/e/:slug", "destination": "/emenu" },
     { "source": "/o/:id", "destination": "/order" }
   ],
   "headers": [
