@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تواصل معنا · درايف منيو</title>
+<meta name="description" content="درايف منيو: نظام متكامل للمطاعم والكافيهات بعُمان. طلبات من السيارة والطاولة، كاشير، مطبخ، مخزون وولاء، وبدون عمولة.">
+<meta property="og:title" content="تواصل معنا · درايف منيو"><meta property="og:image" content="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/font-staff.css">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+</head>
+<body>
+<main>
+
+<section class="p-hero"><div class="wrap"><span class="eyebrow" data-i18n="nav_contact"></span><h1 data-i18n="ct_title"></h1><p data-i18n="ct_sub"></p></div></section>
+<section style="padding-top:12px"><div class="wrap ct-g">
+  <div>
+    <a class="card-s ct-c" data-wa="ask" target="_blank" rel="noopener"><div class="ico" data-icon="wa"></div><div><b data-i18n="ct_wa"></b><span dir="ltr" style="display:block;font-weight:700;color:var(--s-ink)">+968 7745 5995</span><span data-i18n="ct_wa_d"></span></div></a>
+    <a class="card-s ct-c" href="https://instagram.com/drivemenu.app" target="_blank" rel="noopener"><div class="ico" data-icon="ig"></div><div><b data-i18n="ct_ig"></b><span dir="ltr" style="display:block;font-weight:700;color:var(--s-ink)">@drivemenu.app</span><span data-i18n="ct_ig_d"></span></div></a>
+    <div class="card-s ct-c"><div class="ico" data-icon="pin"></div><div><b data-i18n="ct_loc"></b><span data-i18n="ct_loc_d"></span></div></div>
+  </div>
+  <form class="card-s form2" id="ctForm">
+    <div><h2 style="margin:0 0 4px" data-i18n="ct_form"></h2><p class="muted" style="margin:0" data-i18n="ct_form_d"></p></div>
+    <div class="two"><label><span data-i18n="ct_name"></span><input id="cName" required autocomplete="name"></label><label><span data-i18n="ct_rest"></span><input id="cRest" required></label></div>
+    <div class="two"><label><span data-i18n="ct_phone"></span><input id="cPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel"></label><label><span data-i18n="ct_need"></span><select id="cNeed"><option value="ct_need_all" data-i18n="ct_need_all"></option><option value="ct_need_demo" data-i18n="ct_need_demo"></option><option value="ct_need_q" data-i18n="ct_need_q"></option></select></label></div>
+    <label><span data-i18n="ct_msg"></span><textarea id="cMsg"></textarea></label>
+    <button class="btn primary lg" type="submit" style="justify-content:center"><i data-icon="wa" style="width:20px;height:20px;display:inline-grid"></i><span data-i18n="ct_send"></span></button>
+  </form>
+</div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-site.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/assets/site.js"></script>
+<script>
+document.getElementById('ctForm').onsubmit = e => {
+  e.preventDefault();
+  const v = id => document.getElementById(id).value.trim(), ar = App.lang === 'ar';
+  const lines = [ar ? 'مرحبا درايف منيو 👋' : 'Hi DriveMenu 👋', App.t('ct_name') + ': ' + v('cName'), App.t('ct_rest') + ': ' + v('cRest')];
+  if (v('cPhone')) lines.push(App.t('ct_phone') + ': ' + v('cPhone'));
+  lines.push(App.t('ct_need') + ' ' + App.t(v('cNeed')));
+  if (v('cMsg')) lines.push('', v('cMsg'));
+  window.open(SiteWA(lines.join('\n')), '_blank', 'noopener');
+};
+</script>
+</body>
+</html>

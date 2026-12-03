@@ -3,194 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DriveMenu · درايف منيو</title>
+<title>DriveMenu · درايف منيو | نظام المطاعم بدون عمولة</title>
+<meta name="description" content="درايف منيو: نظام متكامل للمطاعم والكافيهات بعُمان. طلبات من السيارة والطاولة، كاشير، مطبخ، مخزون وولاء، وبدون عمولة.">
+<meta property="og:title" content="DriveMenu · درايف منيو | نظام المطاعم بدون عمولة"><meta property="og:image" content="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/app.css">
-<style>
-  .hero { padding: 64px 0 40px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; }
-  .hero h1 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.01em; }
-  .hero p { font-size: 1.15rem; color: var(--muted); max-width: 34em; }
-  .feats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 20px 0 60px; }
-  .feat .ic { width: 40px; height: 40px; border-radius: 11px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-size: 20px; margin-bottom: 10px; }
-  .feat h3 { font-size: 1.02rem; margin-bottom: 4px; }
-  .feat p { margin: 0; color: var(--muted); font-size: .92rem; }
-  .phone { background: var(--ink); border-radius: 34px; padding: 12px; max-width: 290px; margin-inline: auto; box-shadow: 0 30px 60px rgba(28,26,23,.25); }
-  .phone .scr { background: var(--bg); border-radius: 24px; padding: 16px; min-height: 420px; }
-  .mock-item { display: flex; justify-content: space-between; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: .9rem; }
-  .mock-eta { background: var(--brand); color: #fff; border-radius: 14px; padding: 14px; text-align: center; margin-top: 14px; }
-  .mock-eta b { display: block; font-size: 1.8rem; }
-  .pricing { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; padding: 10px 0 70px; }
-  .price-card { background: #fff; border: 2px solid var(--brand); border-radius: 22px; padding: 26px; box-shadow: var(--shadow); }
-  .price-card .amt { font-size: 2.6rem; font-weight: 700; line-height: 1; }
-  .price-card ul { list-style: none; padding: 0; margin: 18px 0 22px; }
-  .price-card li { padding: 7px 0; border-bottom: 1px dashed var(--line); }
-  .price-card li::before { content: '✓'; color: var(--ok); font-weight: 700; margin-inline-end: 8px; }
-  @media (max-width: 860px) { .pricing { grid-template-columns: 1fr; } }
-  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 36px; } .feats { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
-  .why { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 10px 0 20px; }
-  .why .w { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
-  .why .w span { color: var(--muted); font-size: .9rem; }
-  .sec { font-size: clamp(1.5rem, 3vw, 2.1rem); text-align: center; margin: 0; }
-  .sec-sub { text-align: center; max-width: 40em; margin: 6px auto 22px; }
-  .svcs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .svc { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; }
-  .svc .ic { width: 44px; height: 44px; border-radius: 12px; background: var(--brand-soft); display: grid; place-items: center; font-size: 22px; margin-bottom: 10px; }
-  .svc h3 { font-size: 1.05rem; margin: 0 0 4px; } .svc p { color: var(--muted); font-size: .9rem; margin: 0 0 12px; flex: 1; }
-  .svc .pr b { font-size: 1.5rem; color: var(--brand); }
-  .bundles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
-  .bd { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); }
-  .bd.best { border: 2px solid var(--brand); transform: translateY(-6px); }
-  .bd .tag { position: absolute; top: -12px; inset-inline-start: 20px; background: var(--brand); color: #fff; font-weight: 700; font-size: .8rem; padding: 3px 12px; border-radius: 999px; }
-  .bd h3 { margin: 0; font-size: 1.2rem; } .bd p { margin: 0; min-height: 2.6em; }
-  .bd .amt b { font-size: 2.4rem; } .bd .was { color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
-  .bd .btn { margin-top: auto; }
-  .offer { margin: 24px auto 8px; max-width: 760px; background: var(--brand-soft); color: var(--ink); border-radius: 16px; padding: 14px 18px; text-align: center; font-weight: 700; }
-  .notes { max-width: 760px; margin: 10px auto; color: var(--muted); padding-inline-start: 20px; } .notes li { padding: 3px 0; }
-  @media (max-width: 960px) { .svcs { grid-template-columns: 1fr 1fr; } .why { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 760px) { .bundles { grid-template-columns: 1fr; } .bd.best { transform: none; } }
-  @media (max-width: 480px) { .svcs, .why { grid-template-columns: 1fr; } }
-</style>
+<link rel="stylesheet" href="/assets/font-staff.css">
+<link rel="stylesheet" href="/assets/site.css">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 </head>
 <body>
-<header class="topbar"><div class="container inner">
-  <a class="logo" href="/"><span class="logo-mark">🚗</span><span data-i18n="brand"></span></a>
-  <div class="grow"></div>
-  <button class="langsw" data-lang-toggle aria-label="Language"></button>
-  <button class="btn sm" id="btnTop" data-i18n="login"></button>
-</div></header>
+<main>
 
-<main class="container">
-  <section class="hero">
-    <div>
-      <span class="badge brand" data-i18n="for_restaurants"></span>
-      <h1 style="margin-top:14px" data-i18n="hero_title"></h1>
-      <p data-i18n="hero_sub"></p>
-      <div class="row wrap" style="margin-top:22px">
-        <a class="btn primary lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="ask_demo"></a>
-        <a class="btn lg" href="/r/demo" target="_blank" rel="noopener" data-i18n="try_demo"></a>
-      </div>
-      <div class="row wrap small" style="margin-top:10px;gap:14px">
-        <a href="#" id="btnHeroSignup" data-i18n="signup"></a><a href="#" id="btnHeroLogin" data-i18n="login"></a>
-      </div>
-    </div>
-    <div class="phone" aria-hidden="true"><div class="scr">
-      <div class="row spread" style="margin-bottom:12px"><b>🍔 Burger House</b><span class="badge ok">●</span></div>
-      <div class="mock-item"><span>Classic Burger ×2</span><b>3.400</b></div>
-      <div class="mock-item"><span>Fries ×1</span><b>0.800</b></div>
-      <div class="mock-item"><span>🚙 Toyota · ⚪ · 12345</span></div>
-      <div class="mock-eta"><span data-i18n="ready_in"></span><b>12</b><span data-i18n="minutes"></span></div>
-    </div></div>
-  </section>
-
-  <section class="why">
-    <div class="w"><b data-i18n="w1"></b><span data-i18n="w1_d"></span></div><div class="w"><b data-i18n="w2"></b><span data-i18n="w2_d"></span></div>
-    <div class="w"><b data-i18n="w3"></b><span data-i18n="w3_d"></span></div><div class="w"><b data-i18n="w4"></b><span data-i18n="w4_d"></span></div>
-  </section>
-
-  <section id="services" style="padding:30px 0 10px">
-    <h2 class="sec" data-i18n="svc_title"></h2><p class="muted sec-sub" data-i18n="svc_sub"></p>
-    <div class="svcs">
-      <div class="svc"><div class="ic">🚗</div><h3 data-i18n="s_drive"></h3><p data-i18n="s_drive_d"></p><div class="pr"><b class="num">250</b> <span data-i18n="per_year"></span></div></div>
-      <div class="svc"><div class="ic">🍽</div><h3 data-i18n="s_tables"></h3><p data-i18n="s_tables_d"></p><div class="pr"><b class="num">250</b> <span data-i18n="per_year"></span></div></div>
-      <div class="svc"><div class="ic">🛍</div><h3 data-i18n="s_pickup"></h3><p data-i18n="s_pickup_d"></p><div class="pr"><b class="num">150</b> <span data-i18n="per_year"></span></div></div>
-      <div class="svc"><div class="ic">📱</div><h3 data-i18n="s_emenu"></h3><p data-i18n="s_emenu_d"></p><div class="pr"><b class="num">60</b> <span data-i18n="per_year"></span></div></div>
-      <div class="svc"><div class="ic">🧾</div><h3 data-i18n="s_pos"></h3><p data-i18n="s_pos_d"></p><div class="pr"><b class="num">350</b> <span data-i18n="per_year"></span></div><div class="small muted" data-i18n="s_pos_note"></div></div>
-      <div class="svc"><div class="ic">👨‍🍳</div><h3 data-i18n="s_kds"></h3><p data-i18n="s_kds_d"></p><div class="pr"><b class="num">100</b> <span data-i18n="per_year"></span></div><div class="small muted" data-i18n="s_kds_note"></div></div>
-      <div class="svc"><div class="ic">📦</div><h3 data-i18n="s_inv"></h3><p data-i18n="s_inv_d"></p><div class="pr"><b class="num">150</b> <span data-i18n="per_year"></span></div></div>
-      <div class="svc"><div class="ic">🎁</div><h3 data-i18n="s_loy"></h3><p data-i18n="s_loy_d"></p><div class="pr"><b class="num">120</b> <span data-i18n="per_year"></span></div></div>
-    </div>
-  </section>
-
-  <section id="pricing" style="padding:40px 0 20px">
-    <h2 class="sec" data-i18n="b_title"></h2><p class="muted sec-sub" data-i18n="b_sub"></p>
-    <div class="bundles">
-      <div class="bd"><h3 data-i18n="b_orders"></h3><p class="muted" data-i18n="b_orders_i"></p><div class="amt"><b class="num">450</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">710</s></div><a class="btn lg block" data-wa="b_orders" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
-      <div class="bd best"><span class="tag" data-i18n="b_best"></span><h3 data-i18n="b_full"></h3><p class="muted" data-i18n="b_full_i"></p><div class="amt"><b class="num">799</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">1,430</s></div><a class="btn primary lg block" data-wa="b_full" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
-      <div class="bd"><h3 data-i18n="b_ops"></h3><p class="muted" data-i18n="b_ops_i"></p><div class="amt"><b class="num">450</b> <span data-i18n="per_year"></span></div><div class="was"><span data-i18n="b_instead"></span> <s class="num">600</s></div><a class="btn lg block" data-wa="b_ops" target="_blank" rel="noopener" data-i18n="b_cta"></a></div>
-    </div>
-    <div class="offer" data-i18n="n_new"></div>
-    <ul class="notes"><li data-i18n="n_mix"></li><li data-i18n="n_month"></li><li data-i18n="n_branch"></li><li data-i18n="n_setup"></li></ul>
-    <div class="row wrap" style="justify-content:center;margin:26px 0 50px;gap:10px"><a class="btn primary lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="ask_demo"></a><button class="btn lg" id="btnPriceSignup" data-i18n="signup"></button></div>
-  </section>
-</main>
-<footer class="container small muted" style="padding:24px 20px 40px;display:flex;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line)">
-  <span>© DriveMenu</span><a href="/privacy" data-i18n="privacy"></a><a href="/terms" data-i18n="terms"></a>
-</footer>
-
-<div class="modal-bg hidden" id="authModal">
-  <div class="modal" style="max-width:420px">
-    <div class="row spread"><h2 id="authTitle" style="margin:0"></h2><button class="btn ghost sm" id="authClose">✕</button></div>
-    <form id="authForm" class="stack" style="margin-top:16px">
-      <label class="field"><span data-i18n="email"></span><input type="email" id="authEmail" required autocomplete="email" dir="ltr"></label>
-      <label class="field"><span data-i18n="password"></span><input type="password" id="authPass" required minlength="6" autocomplete="current-password" dir="ltr"></label>
-      <button class="btn primary block lg" id="authSubmit" type="submit"></button>
-      <p class="small muted" style="text-align:center"><span id="authSwitchText"></span> <a href="#" id="authSwitch"></a></p>
-    </form>
+<section class="hero2"><div class="wrap">
+  <div>
+    <span class="eyebrow" data-i18n="h_eyebrow"></span>
+    <h1><span data-i18n="h_title1"></span><span class="o" data-i18n="h_title2"></span></h1>
+    <p data-i18n="h_sub"></p>
+    <div class="ctas"><a class="btn primary lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="cta_demo"></a><a class="btn lg" href="/pricing" data-i18n="cta_prices"></a></div>
+    <div class="trust"><span><i data-icon="check"></i><b data-i18n="h_t1"></b></span><span><i data-icon="check"></i><b data-i18n="h_t2"></b></span><span><i data-icon="check"></i><b data-i18n="h_t3"></b></span></div>
   </div>
-</div>
-
+  <div class="stage" aria-hidden="true">
+    <div class="ph"><div class="scr">
+      <div style="text-align:center;margin-bottom:8px"><b style="font-size:1.15rem" data-i18n="h_mock_rest"></b><div class="small muted" data-i18n="h_mock_sub"></div></div>
+      <div class="mi">Spanish Latte<span class="num">1.900</span></div>
+      <div class="mi sel">Iced Karak ×2<span class="num">1.200</span></div>
+      <div class="mi">Cheese Croissant<span class="num">1.300</span></div>
+      <div class="mi" style="justify-content:center;gap:10px"><span class="plate">12345 · B</span></div>
+      <div class="send" data-i18n="h_mock_send"></div>
+    </div></div>
+    <div class="fl a"><div class="small muted" data-i18n="h_mock_new"></div><b style="font-size:1.05rem">Iced Karak ×2</b><div style="margin-top:6px"><span class="plate" style="font-size:.85rem">12345 · B</span></div></div>
+    <div class="fl b"><div class="small muted" data-i18n="h_mock_sales"></div><b class="num" style="font-size:1.6rem;color:var(--s-brand)">186.400</b> <span class="small muted" data-i18n="omr"></span></div>
+  </div>
+</div></section>
+<section class="clients"><div class="wrap"><span class="lbl" data-i18n="h_clients"></span><div style="display:flex;gap:16px;flex-wrap:wrap" data-clients></div></div></section>
+<section><div class="wrap">
+  <div class="sec-h"><h2 data-i18n="h_how"></h2><p data-i18n="h_how_sub"></p></div>
+  <div class="steps">
+    <div class="card-s step"><span class="n num">1</span><div class="ico" data-icon="scan"></div><h3 data-i18n="h_s1"></h3><p data-i18n="h_s1_d"></p></div>
+    <div class="card-s step"><span class="n num">2</span><div class="ico" data-icon="tap"></div><h3 data-i18n="h_s2"></h3><p data-i18n="h_s2_d"></p></div>
+    <div class="card-s step"><span class="n num">3</span><div class="ico" data-icon="bell"></div><h3 data-i18n="h_s3"></h3><p data-i18n="h_s3_d"></p></div>
+  </div>
+</div></section>
+<section style="background:#fff;border-block:1px solid var(--s-line)"><div class="wrap">
+  <div class="sec-h"><h2 data-i18n="h_svc"></h2><p data-i18n="h_svc_sub"></p></div>
+  <div class="svc-g"><a class="card-s svc-c" href="/services#drive" style="text-decoration:none;color:inherit"><div class="ico" data-icon="car"></div><h3 data-i18n="s_drive"></h3><p data-i18n="s_drive_d"></p></a><a class="card-s svc-c" href="/services#tables" style="text-decoration:none;color:inherit"><div class="ico" data-icon="table"></div><h3 data-i18n="s_tables"></h3><p data-i18n="s_tables_d"></p></a><a class="card-s svc-c" href="/services#pickup" style="text-decoration:none;color:inherit"><div class="ico" data-icon="bag"></div><h3 data-i18n="s_pickup"></h3><p data-i18n="s_pickup_d"></p></a><a class="card-s svc-c" href="/services#emenu" style="text-decoration:none;color:inherit"><div class="ico" data-icon="phone"></div><h3 data-i18n="s_emenu"></h3><p data-i18n="s_emenu_d"></p></a><a class="card-s svc-c" href="/services#pos" style="text-decoration:none;color:inherit"><div class="ico" data-icon="pos"></div><h3 data-i18n="s_pos"></h3><p data-i18n="s_pos_d"></p></a><a class="card-s svc-c" href="/services#kds" style="text-decoration:none;color:inherit"><div class="ico" data-icon="chef"></div><h3 data-i18n="s_kds"></h3><p data-i18n="s_kds_d"></p></a><a class="card-s svc-c" href="/services#inv" style="text-decoration:none;color:inherit"><div class="ico" data-icon="box"></div><h3 data-i18n="s_inv"></h3><p data-i18n="s_inv_d"></p></a><a class="card-s svc-c" href="/services#loy" style="text-decoration:none;color:inherit"><div class="ico" data-icon="gift"></div><h3 data-i18n="s_loy"></h3><p data-i18n="s_loy_d"></p></a></div>
+  <div style="text-align:center;margin-top:28px"><a class="btn lg" href="/services" data-i18n="cta_services"></a></div>
+</div></section>
+<section><div class="wrap">
+  <div class="sec-h"><h2 data-i18n="h_why"></h2></div>
+  <div class="why-g">
+    <div class="card-s why-c"><div class="ico" data-icon="coins"></div><h3 data-i18n="w1"></h3><p data-i18n="w1_d"></p></div>
+    <div class="card-s why-c"><div class="ico" data-icon="layers"></div><h3 data-i18n="w2"></h3><p data-i18n="w2_d"></p></div>
+    <div class="card-s why-c"><div class="ico" data-icon="heart"></div><h3 data-i18n="w3"></h3><p data-i18n="w3_d"></p></div>
+    <div class="card-s why-c"><div class="ico" data-icon="device"></div><h3 data-i18n="w4"></h3><p data-i18n="w4_d"></p></div>
+  </div>
+</div></section>
+<section style="padding-top:0"><div class="wrap price-teaser">
+  <div><h2 data-i18n="h_price_t"></h2><p data-i18n="h_price_d"></p><div class="offer" data-i18n="h_offer"></div></div>
+  <div class="pt-card"><span class="eyebrow" data-i18n="b_best"></span><h3 style="margin:14px 0 0;font-size:1.3rem" data-i18n="h_price_full"></h3><div class="amt"><span class="num">799</span> <small data-i18n="per_year"></small></div><div class="muted" data-i18n="h_price_instead"></div><a class="btn primary lg block" style="margin-top:20px;justify-content:center" href="/pricing" data-i18n="cta_prices"></a></div>
+</div></section>
+<section style="padding-top:0"><div class="wrap"><div class="band"><div><h2 data-i18n="h_band_t"></h2><p data-i18n="h_band_d"></p></div><a class="btn lg" data-wa="ask" target="_blank" rel="noopener" data-i18n="cta_demo"></a></div></div></section>
+</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/assets/config.js"></script>
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n-extra.js"></script>
-<script src="/assets/i18n-landing.js"></script>
+<script src="/assets/i18n-site.js"></script>
 <script src="/assets/common.js"></script>
-<script>
-  let mode = 'login';
-  const params = new URLSearchParams(location.search);
-  const next = params.get('next') || '/dashboard';
-  const $ = id => document.getElementById(id);
+<script src="/assets/site.js"></script>
 
-  function renderAuth() {
-    $('authTitle').textContent = App.t(mode);
-    $('authSubmit').textContent = App.t(mode);
-    $('authSwitchText').textContent = App.t(mode === 'login' ? 'no_account' : 'have_account');
-    $('authSwitch').textContent = App.t(mode === 'login' ? 'signup' : 'login');
-    $('authPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-  }
-  function openAuth(m) { mode = m; renderAuth(); $('authModal').classList.remove('hidden'); $('authEmail').focus(); }
-  $('authClose').onclick = () => $('authModal').classList.add('hidden');
-  $('authSwitch').onclick = e => { e.preventDefault(); mode = mode === 'login' ? 'signup' : 'login'; renderAuth(); };
-  const waMsg = k => 'https://wa.me/96877455995?text=' + encodeURIComponent(k === 'ask' ? (App.lang === 'ar' ? 'مرحبا، بدي عرض لنظام درايف منيو لمطعمي' : 'Hi, I would like a DriveMenu demo for my restaurant') : (App.lang === 'ar' ? 'مرحبا، مهتم بـ ' : 'Hi, I am interested in the ') + App.t(k));
-  const setWa = () => document.querySelectorAll('[data-wa]').forEach(a => a.href = waMsg(a.dataset.wa));
-  setWa(); document.addEventListener('langchange', setWa);
-  $('btnHeroSignup').onclick = e => { e.preventDefault(); openAuth('signup'); };
-$('btnPriceSignup').onclick = () => openAuth('signup');
-  $('btnHeroLogin').onclick = e => { e.preventDefault(); openAuth('login'); };
-  document.addEventListener('langchange', renderAuth);
-
-  $('authForm').onsubmit = async e => {
-    e.preventDefault();
-    const email = $('authEmail').value.trim(), password = $('authPass').value;
-    $('authSubmit').disabled = true;
-    try {
-      if (mode === 'signup') {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + '/dashboard' } });
-        if (error) throw error;
-        if (data.session) { location.href = next; return; }
-        App.toast(App.t('check_email'), 'ok'); mode = 'login'; renderAuth();
-      } else {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        location.href = next;
-      }
-    } catch (err) { App.toast(App.errMsg(err), 'bad'); }
-    finally { $('authSubmit').disabled = false; }
-  };
-
-  (async () => {
-    const { data } = await sb.auth.getSession();
-    if (data.session) {
-      $('btnTop').setAttribute('data-i18n', 'dashboard'); $('btnTop').textContent = App.t('dashboard');
-      $('btnTop').onclick = () => location.href = '/dashboard';
-    } else {
-      $('btnTop').onclick = () => openAuth('login');
-      if (params.get('login')) openAuth('login');
-    }
-  })();
-</script>
 </body>
 </html>
