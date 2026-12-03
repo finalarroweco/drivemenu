@@ -107,6 +107,7 @@
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script src="/assets/reports.js"></script>
+<script src="/assets/crm.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let user = null, mems = [], R = null, role = null, tab = 'home', cats = [], items = [];
@@ -178,12 +179,12 @@ const NAV = [
   [null, [['home', '🏠', 'الرئيسية', 'Home']]],
   [['التشغيل', 'Operations'], [['orders', '🧾', 'الطلبات', 'Orders'], ['tables', '🍽', 'الطاولات', 'Tables'], ['inventory', '📦', 'المخزون', 'Inventory']]],
   [['المنيو', 'Menu'], [['menu', '📋', 'المنيو والأصناف', 'Menu & items'], ['qr', '🔳', 'رمز QR', 'QR code']]],
-  [['العملاء', 'Customers'], [['loyalty', '🎁', 'العملاء والولاء', 'Customers & loyalty'], ['coupons', '🏷', 'الكوبونات', 'Coupons']]],
+  [['العملاء', 'Customers'], [['customers', '👥', 'العملاء', 'Customers'], ['loyalty', '🎁', 'برنامج الولاء', 'Loyalty program'], ['coupons', '🏷', 'الكوبونات', 'Coupons']]],
   [['الأداء', 'Performance'], [['reports', '📊', 'التقارير', 'Reports']]],
-  [['الإدارة', 'Manage'], [['staff', '👥', 'الموظفين', 'Staff'], ['services', '🧩', 'خدماتي', 'My services'], ['settings', '⚙️', 'الإعدادات', 'Settings']]]
+  [['الإدارة', 'Manage'], [['staff', '🧑‍🍳', 'الموظفين', 'Staff'], ['services', '🧩', 'خدماتي', 'My services'], ['settings', '⚙️', 'الإعدادات', 'Settings']]]
 ];
 function allowedTab(k) {
-  const ownerOnly = ['menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services'];
+  const ownerOnly = ['menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services', 'customers'];
   if (role !== 'owner' && ownerOnly.includes(k)) return false;
   if (k === 'tables') return SV.has('tables');
   if (k === 'inventory') return SV.has('inventory');
@@ -214,7 +215,7 @@ function renderShell() {
     if (error) { App.toast(App.errMsg(error), 'bad'); e.target.checked = !e.target.checked; return; }
     R.is_open = e.target.checked; App.toast(t(R.is_open ? 'open_now' : 'closed_now'), 'ok'); renderShell();
   };
-  ({ home: paneHome, inventory: paneInventory, loyalty: paneLoyalty, tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
+  ({ customers: () => CRM.render($('pane'), R), home: paneHome, inventory: paneInventory, loyalty: paneLoyalty, tables: paneTables, services: paneServices, menu: paneMenu, qr: paneQR, orders: paneOrders, reports: paneReports, coupons: paneCoupons, staff: paneStaff, settings: paneSettings })[tab]();
 }
 
 // ---------- home ----------
@@ -272,7 +273,7 @@ async function paneHome() {
       <div class="card"><h3 style="margin:0 0 6px">⚡ ${LX('اختصارات', 'Shortcuts')}</h3>
         <div class="qa">${own() ? `<button class="btn" data-go="menu">➕ ${LX('صنف جديد', 'New item')}</button>` : ''}<button class="btn" data-go="qr">🔳 ${LX('رمز QR', 'QR code')}</button>
           <button class="btn" id="hCopy">🔗 ${LX('نسخ رابط المنيو', 'Copy menu link')}</button><a class="btn" href="${App.menuUrl(R.slug)}" target="_blank">👀 ${LX('شوف المنيو', 'View menu')}</a>
-          ${own() && SV.has('loyalty') ? `<button class="btn" data-go="loyalty">🎁 ${LX('العملاء', 'Customers')}</button>` : ''}${own() ? `<button class="btn" data-go="coupons">🏷 ${LX('كوبون جديد', 'New coupon')}</button>` : ''}</div>
+          ${own() ? `<button class="btn" data-go="customers">👥 ${LX('العملاء', 'Customers')}</button>` : ''}${own() ? `<button class="btn" data-go="coupons">🏷 ${LX('كوبون جديد', 'New coupon')}</button>` : ''}</div>
         ${lowL.length ? `<div class="alert">📦 <span class="grow"><b>${lowL.length} ${LX('أصناف قربت تخلص', 'items running low')}:</b> ${lowL.slice(0, 3).map(i => esc(App.L(i, 'name')) + ' (' + Number(i.stock_qty) + ')').join('، ')}</span><button class="btn sm" data-go="inventory">${LX('المخزون', 'Inventory')}</button></div>` : ''}
         ${!R.is_open && !R.is_suspended ? `<div class="alert" style="background:#FDE8E6">⏸ <span class="grow">${LX('المحل مسكّر الحين والزباين ما بيقدروا يطلبوا', 'You’re closed; customers can’t order')}</span></div>` : ''}</div>
     </div>`;
