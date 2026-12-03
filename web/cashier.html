@@ -55,6 +55,7 @@
   <div class="stats"><div><span data-i18n="today_orders"></span><b id="stOrders" class="num">–</b></div><div><span data-i18n="today_sales"></span><b id="stSales" class="num">–</b></div></div>
   <a class="btn sm" id="btnTables" href="/pos?view=tables">🍽 <span data-i18n="tab_tables"></span></a>
   <a class="btn sm" id="btnKds" href="/kds">👨‍🍳</a>
+  <button class="btn sm" id="btnPrint">🖨 <span id="lPrint"></span></button>
   <span id="live" class="badge">●</span>
   <button class="btn sm hidden" id="btnInstall">📲 <span data-i18n="install_app"></span></button>
   <button class="btn sm" id="btnSound">🔔 <span data-i18n="sound_on"></span></button>
@@ -77,6 +78,7 @@
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script src="/assets/pinpad.js"></script>
+<script src="/assets/ticket.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let R = null, orders = [], adj = {}, seen = new Set(), soundOn = false, audioCtx = null, channel = null, firstLoad = true;
@@ -110,7 +112,7 @@ $('btnQuiet').onclick = () => { quietUntil = Date.now() + 60000; };
 
 async function init() {
   const session = await App.requireAuth(); if (!session) return;
-  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(id,name_ar,name_en,currency,timezone)').eq('user_id', session.user.id);
+  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(*)').eq('user_id', session.user.id);
   const list = (mem || []).map(m => m.restaurants).filter(Boolean);
   if (!list.length) { location.href = '/dashboard'; return; }
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('cashier-r');
@@ -122,6 +124,10 @@ async function init() {
   }
   localStorage.setItem('cashier-r', R.id);
   $('rName').removeAttribute('data-i18n'); $('rName').textContent = App.L(R, 'name'); $('btnTables').href = '/pos?view=tables&r=' + R.id; $('btnKds').href = '/kds?r=' + R.id;
+  printLabel();
+  { const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id);
+    const on = new Set((sv || []).filter(x => x.active && (!x.until || new Date(x.until) > new Date())).map(x => x.service));
+    $('btnKds').classList.toggle('hidden', !on.has('kds')); $('btnTables').classList.toggle('hidden', !(on.has('tables') || on.has('pos'))); }
   await fetchOrders(); subscribe();
   setInterval(render, 20000); setInterval(fetchOrders, 30000); setInterval(ring, 2500);
 }
@@ -137,7 +143,7 @@ async function fetchOrders() {
     if (document.hidden || !document.hasFocus()) fresh.forEach(o => PWA.notify(t('notif_new_order') + ' #' + o.order_number, [srcText(o), o.scheduled_for ? '⏰ ' + whenLabel(o.scheduled_for) : ''].filter(Boolean).join(' · ') || t('notif_tap'), '/cashier?r=' + R.id, 'order-' + o.id));
   }
   firstLoad = false;
-  orders = data; render(); stats();
+  orders = data; render(); stats(); autoPrint();
 }
 
 async function stats() {
@@ -197,7 +203,7 @@ function card(o) {
     <div class="actions"><button class="btn ok" data-act="ready" data-id="${o.id}">🔔 ${t('mark_ready')}</button></div>`;
   else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${o.check_open ? '🍽 ' + LX('تم التقديم', 'Served') : (o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
   return `<article class="oc ${cls} ${o.arrived_at ? 'here' : ''} ${far ? 'later' : ''}">
-    <div class="row spread"><span class="onum">#${o.order_number}</span><span class="small muted">${App.timeAgo(o.created_at)}</span></div>
+    <div class="row spread"><span class="onum">#${o.order_number}</span><span class="row" style="gap:8px"><span class="small muted">${App.timeAgo(o.created_at)}</span><button class="btn ghost sm" data-print="${o.id}" title="${LX('طباعة', 'Print')}">🖨${Ticket.printed(R.id)[Ticket.printedKey(o)] ? ' ✓' : ''}</button></span></div>
     ${o.scheduled_for && !['ready'].includes(o.status) ? `<div class="sched ${far ? '' : 'due'}"><span>⏰ ${t('pickup_at')} ${esc(whenLabel(o.scheduled_for))}</span>${far ? `<span class="small">${t('in_time').replace('{d}', dur(left))}</span>` : ''}</div>` : ''}
     ${o.arrived_at ? `<div class="badge info" style="margin-top:8px">📍 ${t('arrived')}</div>` : ''}
     <div class="car">
@@ -222,6 +228,8 @@ function render() {
 }
 
 document.addEventListener('click', async e => {
+  const pb = e.target.closest('[data-print]');
+  if (pb) { const o = orders.find(x => x.id === pb.dataset.print); if (o) printOrders([o]); return; }
   const a = e.target.closest('[data-adj]');
   if (a) { const o = orders.find(x => x.id === a.dataset.adj); adj[o.id] = Math.max(5, Math.min(10080, (adj[o.id] ?? baseMin(o)) + +a.dataset.d)); render(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -239,7 +247,67 @@ document.addEventListener('click', async e => {
   delete adj[id]; fetchOrders();
 });
 
-document.addEventListener('langchange', () => { if (R) { $('rName').textContent = App.L(R, 'name'); render(); } });
+// ---------- printing (kitchen tickets / receipts) ----------
+function printLabel() {
+  const c = Ticket.cfg(R.id);
+  $('lPrint').textContent = c.auto === 'off' ? LX('الطباعة', 'Printing') : c.auto === 'new' ? LX('تلقائي: عند الوصول', 'Auto: on arrival') : LX('تلقائي: عند القبول', 'Auto: on accept');
+  $('btnPrint').classList.toggle('ok', c.auto !== 'off');
+}
+function printOrders(list) {
+  const c = Ticket.cfg(R.id), jobs = [];
+  list.forEach(o => { for (let i = 0; i < c.kitchen; i++) jobs.push({ order: o, kind: 'kitchen' }); if (c.receipt) jobs.push({ order: o, kind: 'receipt' }); });
+  if (!jobs.length) jobs.push(...list.map(o => ({ order: o, kind: 'kitchen' })));
+  Ticket.markPrinted(R.id, list.map(Ticket.printedKey));
+  Ticket.print(jobs, R, c); setTimeout(render, 500);
+}
+function autoPrint() {
+  const c = Ticket.cfg(R.id); if (c.auto === 'off') return;
+  const done = Ticket.printed(R.id);
+  const due = orders.filter(o => !done[Ticket.printedKey(o)] && Ticket.lines(o).length
+    && (c.auto === 'new' ? !(o.scheduled_for && o.status === 'pending' && (App.minutesLeft(o.estimated_ready_at) ?? 0) > 30) : ['preparing', 'ready'].includes(o.status)));
+  if (due.length) printOrders(due);
+}
+$('btnPrint').onclick = () => {
+  const c = Ticket.cfg(R.id);
+  const bg = document.createElement('div');
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:grid;place-items:center;padding:16px';
+  const opt = (name, val, label, cur) => `<label class="row" style="gap:10px;padding:8px 0;cursor:pointer"><input type="radio" name="${name}" value="${val}" ${String(cur) === String(val) ? 'checked' : ''} style="width:auto">${label}</label>`;
+  bg.innerHTML = `<div class="card" style="width:min(94vw,460px);max-height:90vh;overflow:auto">
+    <h2 style="margin-top:0">🖨 ${LX('الطباعة على هالجهاز', 'Printing on this device')}</h2>
+    <p class="small muted" style="margin-top:0">${LX('بتطبع تذكرة للمطبخ فيها كل التفاصيل: رقم الطلب، السيارة أو الطاولة، الأصناف والإضافات والملاحظات، والدفع. فعّلها على جهاز واحد بس عشان ما تنطبع مرتين.', 'Prints a kitchen ticket with every detail: order number, car or table, items, options, notes and payment. Turn it on for one device only so tickets don’t print twice.')}</p>
+    <b>${LX('الطباعة التلقائية', 'Automatic printing')}</b>
+    ${opt('auto', 'off', LX('يدوي (من زر 🖨 على الطلب)', 'Manual (🖨 on each order)'), c.auto)}
+    ${opt('auto', 'new', LX('أول ما يوصل الطلب', 'As soon as an order arrives'), c.auto)}
+    ${opt('auto', 'accept', LX('لما الكاشير يقبل الطلب', 'When the cashier accepts it'), c.auto)}
+    <div class="row wrap" style="gap:14px;margin-top:10px">
+      <label class="field" style="flex:1"><span>${LX('نسخ المطبخ', 'Kitchen copies')}</span><select id="pK">${[0, 1, 2, 3].map(n => `<option ${c.kitchen === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1"><span>${LX('إيصال للزبون', 'Customer receipt')}</span><select id="pR"><option value="0" ${!c.receipt ? 'selected' : ''}>${LX('لا', 'No')}</option><option value="1" ${c.receipt ? 'selected' : ''}>${LX('نعم', 'Yes')}</option></select></label>
+    </div>
+    <div class="row wrap" style="gap:14px">
+      <label class="field" style="flex:1"><span>${LX('عرض الورق', 'Paper width')}</span><select id="pP"><option value="80" ${c.paper === 80 ? 'selected' : ''}>${LX('80 مم', '80 mm')}</option><option value="58" ${c.paper === 58 ? 'selected' : ''}>${LX('58 مم', '58 mm')}</option></select></label>
+      <label class="field" style="flex:1"><span>${LX('حجم الخط', 'Text size')}</span><select id="pS"><option value="normal" ${c.size === 'normal' ? 'selected' : ''}>${LX('عادي', 'Normal')}</option><option value="large" ${c.size === 'large' ? 'selected' : ''}>${LX('كبير', 'Large')}</option></select></label>
+    </div>
+    <details class="small" style="margin:10px 0;background:#F6F2EC;border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;font-weight:700">${LX('عشان تطبع بدون ما يطلع شباك الطباعة', 'Print without the print dialog')}</summary>
+      <p>${LX('اختار طابعة الإيصالات كطابعة افتراضية بالجهاز، وبعدين افتح شاشة الكاشير من اختصار كروم مضاف له:', 'Set the receipt printer as the default printer, then open the cashier from a Chrome shortcut with:')}</p>
+      <code dir="ltr" style="display:block;background:#fff;padding:6px 8px;border-radius:6px">--kiosk-printing</code>
+      <p style="margin-bottom:0">${LX('على أجهزة الكاشير اللي فيها طابعة مدمجة (متل Sunmi) بتطبع مباشرة من المتصفح.', 'Cashier devices with a built-in printer (like Sunmi) print straight from the browser.')}</p></details>
+    <div class="row" style="gap:8px;margin-top:6px"><button class="btn" id="pTest">${LX('طباعة تجريبية', 'Test print')}</button><div class="grow"></div><button class="btn" id="pX">${t('cancel')}</button><button class="btn primary" id="pSave">${t('save')}</button></div></div>`;
+  document.body.appendChild(bg);
+  const read = () => ({ auto: bg.querySelector('input[name=auto]:checked').value, kitchen: +bg.querySelector('#pK').value, receipt: +bg.querySelector('#pR').value, paper: +bg.querySelector('#pP').value, size: bg.querySelector('#pS').value });
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  bg.querySelector('#pX').onclick = () => bg.remove();
+  bg.querySelector('#pTest').onclick = () => {
+    const now = new Date().toISOString(), demo = { id: 'test', order_number: 99, order_type: 'car', car_plate: '12345 A', car_color: LX('أبيض', 'White'), car_make: 'Land Cruiser', customer_name: LX('تجربة', 'Test'), customer_phone: '91234567', created_at: now, estimated_minutes: 8, notes: LX('بدون سكر', 'No sugar'), payment_method: 'cash', payment_status: 'unpaid', subtotal: 3.4, discount: 0, total: 3.4, currency: R.currency,
+      order_items: [{ name_ar: 'سبانش لاتيه', name_en: 'Spanish latte', qty: 2, unit_price: 1.6, line_total: 3.2, options: [{ name_ar: 'حليب شوفان', name_en: 'Oat milk' }] }, { name_ar: 'كرك', name_en: 'Karak', qty: 1, unit_price: .2, line_total: .2, options: [], note: LX('حار', 'Hot') }] };
+    const c2 = read(), jobs = [{ order: demo, kind: 'kitchen' }]; if (c2.receipt) jobs.push({ order: demo, kind: 'receipt' }); Ticket.print(jobs, R, c2);
+  };
+  bg.querySelector('#pSave').onclick = () => {
+    const was = Ticket.cfg(R.id).auto, c2 = read(); Ticket.saveCfg(R.id, c2);
+    if (was === 'off' && c2.auto !== 'off') Ticket.markPrinted(R.id, orders.map(Ticket.printedKey)); // start with new orders only
+    bg.remove(); printLabel(); render(); App.toast('✓', 'ok');
+  };
+};
+document.addEventListener('langchange', () => { if (R) { $('rName').textContent = App.L(R, 'name'); render(); printLabel(); } });
 init();
 </script>
 </body>
