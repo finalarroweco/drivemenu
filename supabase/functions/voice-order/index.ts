@@ -66,6 +66,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "METHOD" }, 405);
   if (!KEY) return json({ error: "NOT_CONFIGURED" }, 503);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "anon";
+  const t0 = Date.now();
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "BAD_REQUEST" }, 400); }
   if (limited(body.say ? ip + "|say" : ip)) return json({ error: "RATE_LIMIT" }, 429);
@@ -85,7 +86,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: TTS, voice: VOICE, input: text, response_format: "mp3",
         instructions: ar
-          ? "تحدث بلهجة خليجية عُمانية ودودة مثل كاشير مقهى مرحّب، بسرعة ونبرة واضحة. Speak Gulf (Omani) Arabic, warm, brisk and upbeat, like a friendly cafe cashier; no long pauses."
+          ? "Read this in spoken Omani Gulf Arabic dialect (Khaleeji), exactly as written, NOT Modern Standard Arabic: like a young Omani cashier at a drive-thru cafe in Muscat, friendly and casual. Fast pace, short and energetic, no pauses between sentences, no formal tone."
           : "Warm, quick, friendly cafe cashier.",
       }),
     });
@@ -108,14 +109,15 @@ Deno.serve(async (req) => {
     const fd = new FormData();
     fd.append("file", new Blob([bytes], { type: mime }), "order." + ext);
     fd.append("model", STT);
-    fd.append("prompt", "زبون يطلب من سيارته بلهجة عمانية. الأرقام بالأرقام. " + items.slice(0, 80).map((i) => i.name_ar).join("، "));
+    // no menu names in this prompt: on quiet audio the speech-to-text model repeats them as if they were said
+    fd.append("prompt", "زبون يطلب من سيارته بلهجة عمانية. الأرقام بالأرقام.");
     const tr = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
     if (!tr.ok) return json({ error: "STT_FAILED", status: tr.status }, 502);
     transcript = String((await tr.json()).text || "").trim();
     // speech-to-text sometimes returns its own prompt back when it only heard noise
     if (/زبون يطلب|بلهجة عمانية|الأرقام بالأرقام/.test(transcript)) transcript = "";
   }
-  if (!transcript) return json({ transcript: "", actions: [], ask: null });
+  if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", asked: body.asked || null, ms: Date.now() - t0 }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
 
   // 2) text -> actions, limited to this menu
   const compact = items.map((i) => ({
@@ -175,5 +177,7 @@ Return an "info" action for each detail found in "said" (also when it corrects a
     else if (a?.type === "checkout") actions.push({ type: "checkout" });
     else if (a?.type === "unknown" && a.said && heard(String(a.said), transcript)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
   }
+  // keep a record of what was heard and done, to track down wrong additions
+  try { await admin.from("voice_logs").insert({ restaurant_id: r.id, transcript, previous: String(body.previous || "").slice(0, 600), asked: body.asked || null, ai: out.actions || null, actions, ms: Date.now() - t0 }); } catch { /* logging never blocks the order */ }
   return json({ transcript, actions, ask: null });
 });

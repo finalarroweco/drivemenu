@@ -275,7 +275,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').textContent = L('اطلب بصوتك', 'Order by voice');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v4</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -512,21 +512,21 @@
   const REQ = () => (mode === 'car' ? ['phone', 'car_plate'] : mode === 'table' ? [] : ['phone']);
   const ORDER = () => (mode === 'car' ? ['name', 'phone', 'car_make', 'car_color', 'car_plate'] : mode === 'table' ? [] : ['name', 'phone']);
   const Q = k => ({
-    name: L('شو اسمك الكريم؟', 'What is your name?'),
-    phone: L('شو رقم جوالك؟', 'What is your mobile number?'),
-    car_make: L('شو نوع سيارتك ولونها؟', 'What car do you drive, and what colour?'),
-    car_color: L('وشو لون السيارة؟', 'And what colour is the car?'),
-    car_plate: L('شو رقم اللوحة؟', 'What is the plate number?'),
+    name: L('ايش اسمك؟', 'Your name?'),
+    phone: L('كم رقم تلفونك؟', 'Your mobile number?'),
+    car_make: L('ايش سيارتك ولونها؟', 'What car, and what colour?'),
+    car_color: L('ولونها ايش؟', 'And the colour?'),
+    car_plate: L('كم رقم اللوحة؟', 'Plate number?'),
   })[k];
   function missing(list) { const d = details(); return list.filter(k => !d[k]); }
   function joinNames(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join('، ') + L(' و', ' and ') + a[a.length - 1]; }
   const P = {
-    hi: () => L('أهلاً وسهلاً! شو تحب تطلب؟', 'Welcome! What would you like to order?'),
+    hi: () => L('هلا والله! ايش تبا تطلب؟', 'Hi! What can I get you?'),
     ok: () => L('تمام.', 'Got it.'),
-    notOnMenu: () => L('هذا مش موجود بالمنيو.', 'That is not on the menu.'),
-    what: () => L('شو تحب تطلب؟', 'What would you like?'),
-    review: () => L('ممتاز، راجع طلبك وأرسله.', 'Great, review your order and send it.'),
-    more: () => L('تبي شي ثاني؟ ولا خلصت؟', 'Anything else, or are you done?'),
+    notOnMenu: () => L('هذا ما موجود عندنا.', 'We do not have that.'),
+    what: () => L('ايش تبا تطلب؟', 'What can I get you?'),
+    review: () => L('تمام، راجع طلبك وأرسله.', 'Done, review your order and send it.'),
+    more: () => L('تبا شي ثاني؟', 'Anything else?'),
   };
   // every phrase the app can say, fetched once when the mic opens so replies play straight away
   function phrases() { const qs = ORDER().map(Q), b = [P.hi(), P.what(), P.review(), P.more(), P.notOnMenu()]; for (const q of qs) b.push(q, P.ok() + ' ' + q); b.push(P.ok() + ' ' + P.more(), P.ok() + ' ' + P.review(), P.notOnMenu() + ' ' + P.what()); return [...new Set(b)]; }
@@ -586,7 +586,7 @@
     if (ttsCache.has(text)) return ttsCache.get(text);
     const key = 'https://voice.local/' + (App.lang === 'ar' ? 'ar/' : 'en/') + encodeURIComponent(text);
     const p = (async () => {
-      let c = null; try { c = window.caches ? await caches.open('dm-voice-1') : null; } catch (e) {}
+      let c = null; try { c = window.caches ? await caches.open('dm-voice-2') : null; } catch (e) {}
       let res = c ? await c.match(key).catch(() => null) : null;
       if (!res) {
         const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, say: text, lang: App.lang }) });
@@ -627,7 +627,7 @@
         if (!u) return local();
         if (!player) player = new Audio();
         player.onended = done; player.onerror = () => local();
-        player.src = u; const pr = player.play(); if (pr && pr.catch) pr.catch(() => local());
+        try { player.defaultPlaybackRate = 1.15; player.preservesPitch = true; } catch (e) {} player.src = u; try { player.playbackRate = 1.15; } catch (e) {} const pr = player.play(); if (pr && pr.catch) pr.catch(() => local());
       }).catch(() => local());
   }
 
