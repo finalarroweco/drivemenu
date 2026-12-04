@@ -276,7 +276,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v6</small>' : '');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v7</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -298,7 +298,7 @@
     el('vBtn').classList.toggle('solo', !cartCount());
     paintSum();
   }
-  function open() { el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
+  function open() { prefetch(); el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
   function close() { if (session) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
   function setState(t) { el('vState').textContent = t || (supportsVoice() ? L('اكبس على المايك واحكي طلبك', 'Tap the mic and say your order') : ''); }
   function supportsVoice() { return !!((server && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition); }
@@ -319,16 +319,20 @@
   // ---------- listening (one tap = an open conversation until stop / close) ----------
   // browser engine: the phone's speech recognition, restarted automatically after every pause.
   // server engine: the mic stays open; each phrase (cut at a short silence) is sent on its own while the customer keeps talking.
-  let session = false, srLang = '', finals = [], restartT = 0, errCount = 0, SRC = null;
+  let actx = null, session = false, srLang = '', finals = [], restartT = 0, errCount = 0, SRC = null;
   function uiOn(on) { el('vMic').classList.toggle('on', on); el('vMic').innerHTML = on ? STOP : MIC; }
   async function start() {
     session = true; finals = []; errCount = 0; showText('', ''); uiOn(true); listening = true; askCount = {}; asked = null;
+    try {
+      if (!actx || actx.state === 'closed') actx = new (window.AudioContext || window.webkitAudioContext)();
+      actx.resume(); const b = actx.createBuffer(1, 1, 22050), s0 = actx.createBufferSource(); s0.buffer = b; s0.connect(actx.destination); s0.start(0);
+    } catch (e) {}
     unlockAudio(); prefetch();
-    if (server) { await startServer(); if (session) greet(); return; }
+    if (server) { await startServer(); if (session) showReply(P.hi(), false); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { endSession(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); return; }
     srLang = App.lang === 'ar' ? 'ar-OM' : 'en-US'; SRC = SR;
-    runSR(SR); greet();
+    runSR(SR); showReply(P.hi(), false);
   }
   function runSR(SR) {
     if (!session || muted) return;
@@ -384,8 +388,9 @@
     catch (e) { endSession(L('اسمح للمتصفح يستخدم المايك (من إعدادات الموقع) وجرّب مرة ثانية', 'Allow microphone access for this site and try again')); return; }
     if (!session) { ms.getTracks().forEach(t => t.stop()); return; }
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-    const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 512;
-    try { await ac.resume(); } catch (e) {}
+    const ac = actx && actx.state !== 'closed' ? actx : (actx = new (window.AudioContext || window.webkitAudioContext)()), an = ac.createAnalyser(); an.fftSize = 512;
+    try { if (ac.state !== 'running') await ac.resume(); } catch (e) {}
+    DG.acStart = ac.state;
     ac.createMediaStreamSource(ms).connect(an);
     const buf = new Uint8Array(an.fftSize);
     let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false, voiced = 0, lastT = 0, floor = -1;
@@ -426,7 +431,7 @@
         newRec();
       },
       ac, kill() { cancelAnimationFrame(raf); try { if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } } catch (e) {} ms.getTracks().forEach(t => t.stop()); },
-      stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
+      stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
   async function sendSegment(blob, text) {
     try {
@@ -551,14 +556,21 @@
     more: () => L('تبا شي ثاني؟', 'Anything else?'),
   };
   // every phrase the app can say, fetched once when the mic opens so replies play straight away
-  function phrases() { const qs = ORDER().map(Q), b = [P.hi(), P.what(), P.review(), P.more(), P.notOnMenu()]; for (const q of qs) b.push(q, P.ok() + ' ' + q); b.push(P.ok() + ' ' + P.more(), P.ok() + ' ' + P.review(), P.notOnMenu() + ' ' + P.what()); return [...new Set(b)]; }
-  function prefetch() { if (!server || !talk) return; for (const t of phrases()) tts(t).catch(() => {}); }
+  function phrases() { return [...new Set([...ORDER().map(Q), P.more(), P.review(), P.what(), P.notOnMenu(), P.notOnMenu() + ' ' + P.what()])]; }
+  // fetched two at a time as soon as the panel opens, so they are ready before the customer finishes the first sentence
+  let prefetched = false;
+  function prefetch() {
+    if (!server || !talk || prefetched) return; prefetched = true;
+    const list = phrases(); let i = 0;
+    const next = () => { if (i >= list.length) return; const t = list[i++]; tts(t).catch(() => {}).then(next); };
+    next(); next();
+  }
   function greet() { if (!log.length && !cartCount()) say(P.hi()); }
   function respond(t) {
     if (!t) return; turn = null; askedMore = false;
     const parts = [], talkp = [];
-    if (t.added.length) { parts.push(L('تمام، ضفت ', 'Done, added ') + joinNames(t.added) + '.'); talkp.push(P.ok()); }
-    else if (t.info.length) { parts.push(L('تمام.', 'Got it.')); talkp.push(P.ok()); }
+    if (t.added.length) parts.push(L('تمام، ضفت ', 'Done, added ') + joinNames(t.added) + '.');
+    else if (t.info.length) parts.push(L('تمام.', 'Got it.'));
     if (t.unknown.length) { parts.push(L(`«${t.unknown[0]}» مش موجود بالمنيو.`, `"${t.unknown[0]}" is not on the menu.`)); talkp.length = 0; talkp.push(P.notOnMenu()); }
     const out = (extra, after) => { if (extra) { parts.push(extra); talkp.push(extra); } say(parts.join(' '), after, talkp.join(' ')); };
     if (pending) { const g = (pending.item.options || []).find(x => x.id === pending.groupId); return out(`${App.L(pending.item, 'name')}: ${g ? App.L(g, 'name') : L('اختار', 'choose')}؟`); }
@@ -631,9 +643,11 @@
     if (!talk || !session || (text === lastSaid && Date.now() - lastSaidAt < 4000)) { if (after) setTimeout(after, 700); return; }
     lastSaid = text; lastSaidAt = Date.now();
     try { if (curSrc) { curSrc.onended = null; curSrc.stop(); curSrc = null; } } catch (e) {} try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
-    mute(true); el('vReply').classList.add('talking');
+    let started = false;
+    const begin = () => { if (started || tok !== sayTok) return false; started = true; mute(true); el('vReply').classList.add('talking'); return true; };
+    const late = setTimeout(() => { if (!started && tok === sayTok) { sayTok++; if (after) after(); } }, 1200);
     const guard = setTimeout(finish, 12000);
-    const done = () => { clearTimeout(guard); finish(); };
+    const done = () => { clearTimeout(guard); clearTimeout(late); finish(); };
     const local = () => {
       DG.local++;
       try {
@@ -641,6 +655,7 @@
         const u = new SpeechSynthesisUtterance(text); u.lang = App.lang === 'ar' ? 'ar-SA' : 'en-US'; u.rate = 1.05;
         const vs = speechSynthesis.getVoices(), vo = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(App.lang === 'ar' ? 'ar' : 'en'));
         if (App.lang === 'ar' && vs.length && !vo) return done(); if (vo) u.voice = vo;
+        if (!begin()) return;
         u.onend = done; u.onerror = done; speechSynthesis.speak(u);
       } catch (e) { done(); }
     };
@@ -650,16 +665,18 @@
         if (tok !== sayTok) return;
         if (!u) return local();
         DG.ttsOk++;
-        const ac = vad && vad.ac;
+        const ac = (vad && vad.ac) || (actx && actx.state !== 'closed' ? actx : null);
         if (ac) {
           try {
             if (ac.state !== 'running') await ac.resume();
             const buf = await ac.decodeAudioData(await (await fetch(u)).arrayBuffer());
             if (tok !== sayTok) return;
+            if (!begin()) return;
             const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
             src.onended = done; src.start(); curSrc = src; return;
           } catch (e) { DG.errs.push('ac:' + String(e && e.message || e).slice(0, 40)); }
         }
+        if (!begin()) return;
         if (!player) player = new Audio();
         player.onended = done; player.onerror = () => local();
         try { player.defaultPlaybackRate = 1.15; player.preservesPitch = true; } catch (e) {} player.src = u; try { player.playbackRate = 1.15; } catch (e) {} const pr = player.play(); if (pr && pr.catch) pr.catch(() => local());
