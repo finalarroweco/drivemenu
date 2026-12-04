@@ -276,7 +276,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v9</small>' : '');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v10</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -298,7 +298,7 @@
     el('vBtn').classList.toggle('solo', !cartCount());
     paintSum();
   }
-  function open() { if (!rtOK) prefetch(); el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
+  function open() { if (!rtOK) prefetch(); else rtKey(); el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
   function close() { if (session) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
   function setState(t) { el('vState').textContent = t || (supportsVoice() ? L('اكبس على المايك واحكي طلبك', 'Tap the mic and say your order') : ''); }
   function supportsVoice() { return !!((server && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || window.SpeechRecognition || window.webkitSpeechRecognition); }
@@ -450,19 +450,30 @@
   // ---------- live conversation (OpenAI Realtime over WebRTC): it hears, understands and answers in one step ----------
   // The server gives a short-lived key for this restaurant (menu and rules are set there); the phone talks to OpenAI
   // directly. The AI changes the cart only through the tools below, and every tool call is checked against the menu here.
+  // the short-lived key is fetched when the panel opens (it is valid for 2 minutes), so the mic tap only has to connect
+  let rtPre = null;
+  function rtKey(force) {
+    if (!force && rtPre && Date.now() - rtPre.at < 90000) return rtPre.p;
+    const p = fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, realtime: true, mode, lang: App.lang, details: details(), cart: cartLines() }) })
+      .then(r => (r.ok ? r.json() : null)).catch(() => null);
+    rtPre = { at: Date.now(), p };
+    return p;
+  }
   async function startRealtime() {
     const t0 = Date.now();
-    let cfg;
-    try {
-      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, realtime: true, mode, lang: App.lang, details: details(), cart: cartLines() }) });
-      cfg = r.ok ? await r.json() : null;
-    } catch (e) { cfg = null; }
+    let cfg = await rtKey();
+    rtPre = null; // one key per conversation
+    txWait = 0; heardTx = [];
+    DG.rtKeyMs = Date.now() - t0;
     if (!cfg || !cfg.key || !session) { DG.errs.push('rt-key'); return false; }
     let ms;
     try { ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) { endSession(L('اسمح للمتصفح يستخدم المايك (من إعدادات الموقع) وجرّب مرة ثانية', 'Allow microphone access for this site and try again')); return true; }
     if (!session) { ms.getTracks().forEach(t => t.stop()); return true; }
     const pc = new RTCPeerConnection();
+    DG.ice = [];
+    pc.oniceconnectionstatechange = () => { if (DG.ice.length < 12) DG.ice.push(pc.iceConnectionState + '@' + (Date.now() - t0)); };
+    let opened; const openP = new Promise(res => { opened = res; });
     if (!player) { player = new Audio(); player.setAttribute('playsinline', ''); }
     player.autoplay = true;
     pc.ontrack = e => { player.srcObject = e.streams[0]; const p = player.play(); if (p && p.catch) p.catch(() => {}); };
@@ -477,7 +488,7 @@
     };
     const idle = () => { clearTimeout(rtIdle); rtIdle = setTimeout(() => { if (rt) endSession(L('وقّفت المايك لأنه ما في كلام. اكبس عليه لتكمل', 'Mic stopped after a quiet minute. Tap to continue')); }, 60000); };
     dc.onopen = () => {
-      DG.rtOpen = Date.now() - t0; idle();
+      DG.rtOpen = Date.now() - t0; idle(); opened(true);
       setState(L('بسمعك… احكي طلبك', 'Listening… say your order'));
       // a short greeting straight away, so the customer knows it is listening
       send({ type: 'response.create', response: { instructions: L('رحّب بجملة قصيرة جداً باللهجة العمانية، مثل: هلا والله! ايش تبا تطلب؟', 'Greet in one very short sentence and ask what they would like.') } });
@@ -487,13 +498,24 @@
       DG.rtEvents = (DG.rtEvents || 0) + 1;
       switch (m.type) {
         case 'input_audio_buffer.speech_started': idle(); setState(L('بسمعك…', 'Listening…')); break;
-        case 'input_audio_buffer.speech_stopped': setState(L('لحظة…', 'One moment…')); break;
-        case 'conversation.item.input_audio_transcription.completed': if (m.transcript) { showText(m.transcript.trim(), ''); (DG.said = DG.said || []).length < 30 && DG.said.push(m.transcript.trim().slice(0, 120)); } break;
+        case 'input_audio_buffer.speech_stopped': setState(L('لحظة…', 'One moment…')); txWait++; break;
+        case 'conversation.item.input_audio_transcription.completed': txWait = Math.max(0, txWait - 1); if (m.transcript) { heardTx.push({ at: Date.now(), t: m.transcript.trim() }); if (heardTx.length > 6) heardTx.shift(); showText(m.transcript.trim(), ''); (DG.said = DG.said || []).length < 30 && DG.said.push(m.transcript.trim().slice(0, 120)); } break;
+        case 'conversation.item.input_audio_transcription.failed': txWait = Math.max(0, txWait - 1); break;
         case 'response.output_audio_transcript.done': case 'response.audio_transcript.done': if (m.transcript) { showReply(m.transcript, false); (DG.replies = DG.replies || []).length < 30 && DG.replies.push(m.transcript.slice(0, 120)); } setState(L('بسمعك… كمّل', 'Listening… go on')); break;
         case 'response.function_call_arguments.done': calls.push(m); break;
         case 'response.done': {
           if (!calls.length) break;
           const done = calls.splice(0);
+          runTools(done);
+          break;
+        }
+        case 'error': if (DG.errs.length < 8) DG.errs.push('rt:' + String(m.error && (m.error.code || m.error.message) || '').slice(0, 60)); break;
+      }
+    };
+    // tools run once the customer's words are written out (at most 1.2 s), so each item can be checked against what was really said
+    async function runTools(done) {
+      for (let i = 0; i < 12 && txWait > 0; i++) await new Promise(r => setTimeout(r, 100));
+      {
           for (const c of done) {
             let args = {}; try { args = JSON.parse(c.arguments || '{}'); } catch (x) {}
             const out = tool(c.name, args, map);
@@ -501,17 +523,17 @@
             send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(out) } });
           }
           send({ type: 'response.create' });
-          break;
-        }
-        case 'error': if (DG.errs.length < 8) DG.errs.push('rt:' + String(m.error && (m.error.code || m.error.message) || '').slice(0, 60)); break;
       }
-    };
+    }
     try {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       const ans = await fetch(cfg.url || 'https://api.openai.com/v1/realtime/calls', { method: 'POST', body: offer.sdp, headers: { Authorization: 'Bearer ' + cfg.key, 'Content-Type': 'application/sdp' } });
       if (!ans.ok) throw new Error('sdp ' + ans.status);
       await pc.setRemoteDescription({ type: 'answer', sdp: await ans.text() });
-    } catch (err) { DG.errs.push('rt:' + String(err && err.message || err).slice(0, 50)); rt.stop(); return false; }
+      // never leave the customer waiting: if the live connection is not up in 6 s, use the phrase-by-phrase mode
+      const ok = await Promise.race([openP, new Promise(r => setTimeout(() => r(false), 6000))]);
+      if (!ok) throw new Error('timeout');
+    } catch (err) { DG.errs.push('rt:' + String(err && err.message || err).slice(0, 50)); if (rt) rt.stop(); return false; }
     DG.mode = 'realtime';
     el('vLevel').hidden = false;
     const buf = new Uint8Array(512);
@@ -519,7 +541,7 @@
     paint();
     return true;
   }
-  let rtIdle = 0;
+  let rtIdle = 0, txWait = 0, heardTx = [];
   function cartLines() { return Object.values(cart || {}).map(l => ({ id: l.id, qty: l.qty })); }
   function cartSummary() { return Object.values(cart || {}).map(l => { const it = items.find(i => i.id === l.id); return it ? (l.qty > 1 ? l.qty + ' × ' : '') + App.L(it, 'name') : null; }).filter(Boolean); }
   // runs one tool call from the AI; the answer tells it what happened and what is still missing
@@ -528,6 +550,7 @@
     if (name === 'add_item' || name === 'remove_item') {
       const m = map[Number(a.item) - 1], it = m && items.find(i => i.id === m.id);
       if (!it) return { ok: false, error: 'not on the menu' };
+      if (name === 'add_item' && !saidOk(String(a.said || ''), it)) { (DG.rejected = DG.rejected || []).push(String(a.said || '').slice(0, 40) + '≠' + App.L(it, 'name')); return { ok: false, error: 'the customer did not clearly ask for this item; ask them to repeat (ما سمعتك زين، عيد؟)' }; }
       if (name === 'remove_item') { turn = null; apply0([{ type: 'remove', id: it.id }]); return { ok: true, cart: cartSummary() }; }
       if (it.is_available === false) return { ok: false, error: 'sold out today' };
       const opts = {};
@@ -554,6 +577,20 @@
       return { ok: true };
     }
     return { ok: false, error: 'unknown tool' };
+  }
+  // the AI's words for the item must look like the item's name, and (when the customer's words are written out) appear in them
+  const nrm = x => String(x || '').toLowerCase().replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).map(w => w.replace(/^(وال|بال|ال|و)(?=.{3,})/, '')).filter(w => w.length >= 3);
+  const GEN = new Set(['ايس', 'iced', 'ice', 'hot', 'حار', 'بارد', 'ساخن', 'كبير', 'صغير', 'large', 'small', 'cold', 'واحد', 'اثنين', 'ثلاثه']);
+  function lv(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+  const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && lv(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 4))) || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  function saidOk(said, it) {
+    const s = nrm(said).filter(w => !GEN.has(w));
+    const names = [...nrm(it.name_ar), ...nrm(it.name_en)].filter(w => !GEN.has(w));
+    if (!s.length || !s.some(a => names.some(b => near(a, b)))) return false;
+    const recent = heardTx.filter(h => Date.now() - h.at < 30000);
+    if (!recent.length) return true;
+    const words = recent.flatMap(h => nrm(h.t));
+    return names.some(b => words.some(w => near(w, b))) || s.some(a => words.some(w => near(w, a)));
   }
   // apply without the app's own spoken reply (the live AI answers by itself)
   function apply0(actions) { const keep = respond; respond = () => {}; try { apply(actions); } finally { respond = keep; } }
