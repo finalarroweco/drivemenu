@@ -3,7 +3,7 @@
 // POST { slug, audio (base64), mime, lang, previous, details, asked, pending, cart } or { slug, text, ... }
 // POST { slug, say, lang } -> audio/mpeg of the app's spoken reply
 //   -> { transcript, actions: [{type:'add', id, qty, opts, note} | {type:'remove', id} | {type:'info', field, value} | {type:'checkout'} | {type:'unknown', said}], ask }
-// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-transcribe), VOICE_TTS_MODEL (default gpt-4o-mini-tts), VOICE_TTS_VOICE (default coral).
+// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-mini-transcribe), VOICE_TTS_MODEL (default gpt-4o-mini-tts), VOICE_TTS_VOICE (default coral).
 // The audio is never stored. Every id the AI returns is checked against the restaurant's real menu.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -18,7 +18,7 @@ const json = (body: unknown, status = 200) =>
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KEY = Deno.env.get("OPENAI_API_KEY") || "";
 const MODEL = Deno.env.get("VOICE_MODEL") || "gpt-4.1-mini";
-const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-transcribe";
+const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-mini-transcribe";
 const TTS = Deno.env.get("VOICE_TTS_MODEL") || "gpt-4o-mini-tts";
 const VOICE = Deno.env.get("VOICE_TTS_VOICE") || "coral";
 
@@ -121,23 +121,32 @@ Deno.serve(async (req) => {
     // speech-to-text sometimes returns its own prompt back when it only heard noise
     if (/زبون يطلب|بلهجة عمانية|الأرقام بالأرقام/.test(transcript)) transcript = "";
   }
+  // speech-to-text often glues "بدي اثنين" / "ابي ثنين" into one word ("بدخنين", "بدنين", "ابثنين")
+  transcript = transcript.replace(/(^|\s)(?:بد|اب|أب)(?:ي)?[خا]?ث?نين(?=\s|$|[،.,])/g, "$1بدي اثنين").replace(/(^|\s)(?:بد|اب|أب)(?:ي)?[ثت]لاث[ةه]?(?=\s|$|[،.,])/g, "$1بدي ثلاثة");
   if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", transcript: raw || null, asked: body.asked || null, ai: { bytes: body.audio ? String(body.audio).length : 0, mime: body.mime || null }, ms: Date.now() - t0, timing: tm }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
 
   // 2) text -> actions, limited to this menu
-  const compact = items.map((i) => ({
-    id: i.id, ar: i.name_ar, en: i.name_en, available: i.is_available,
-    options: (i.options || []).map((g: any) => ({ id: g.id, ar: g.name_ar, en: g.name_en, type: g.type || "single", required: !!g.required, choices: (g.choices || []).map((c: any) => ({ id: c.id, ar: c.name_ar, en: c.name_en })) })),
-  }));
+  // short numbers instead of long ids: the AI writes far fewer characters, so it answers much faster
+  const groupsOf = (i: Item) => (i.options || []).filter((g: any) => g.type !== "pieces");
+  const compact = items.map((i, k) => {
+    const o: any = { n: k + 1, ar: i.name_ar, en: i.name_en };
+    const g2 = groupsOf(i).map((g: any, gi: number) => ({ g: gi + 1, ar: g.name_ar, type: g.type || "single", choices: (g.choices || []).map((c: any, ci: number) => ({ c: ci + 1, ar: c.name_ar, en: c.name_en })) }));
+    if (g2.length) o.options = g2;
+    return o;
+  });
+  const idx = new Map(items.map((i, k) => [i.id, k + 1]));
+  const pend = body.pending && idx.has(body.pending.item_id) ? (() => { const k = idx.get(body.pending.item_id)!; const gi = groupsOf(items[k - 1]).findIndex((g: any) => g.id === body.pending.group_id); return { item: k, group: gi + 1 }; })() : null;
+  const cartN = (Array.isArray(body.cart) ? body.cart : []).filter((l: any) => idx.has(l.id)).map((l: any) => ({ item: idx.get(l.id), qty: l.qty }));
   const system = `You turn a restaurant customer's spoken order (usually Gulf/Omani Arabic, sometimes English or mixed) into JSON cart actions.
-Return ONLY JSON: {"actions":[...],"ask":null|{"item_id","group_id","qty","opts","note"}}.
+Return ONLY JSON: {"actions":[...]}.
 Action types:
-- {"type":"add","id":"<menu item id>","said":"<the exact words the customer used for this item>","qty":n,"opts":{"<group id>":["<choice id>"]},"note":"<short note in the customer's language or empty>"}
-- {"type":"remove","id":"<menu item id>"}
+- {"type":"add","item":<menu item n>,"said":"<the customer's words for this item>","qty":n,"opts":{"<group g>":[<choice c>]},"note":"<short note or empty>"}
+- {"type":"remove","item":<menu item n>}
 - {"type":"info","field":"name"|"phone"|"car_plate"|"car_make"|"car_color","value":"..."}
-- {"type":"checkout"} when the customer says they are done.
+- {"type":"checkout"} when the customer says they are done (خلاص، بس هذا، بس كذا، خلصت، that's all).
 - {"type":"unknown","said":"<the words>"} for something the customer asked for that is NOT on this menu.
-Rules: add ONLY items the customer clearly asks for in "said"; if "said" is noise, a greeting, a question or unclear, return no add actions. Use ONLY ids from the menu below; never invent items or choices. NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
-Put modifiers that are not menu options (sugar, no ice, extra hot...) in "note". Quantity words: واحد=1, اثنين/ثنتين/كوبين=2, ثلاثة=3, etc. A number followed by قطع/قطعة/حبة refers to a pieces/size choice, not the quantity.
+Rules: add ONLY items the customer clearly asks for in "said"; if "said" is noise, a greeting, a question or unclear, return no add actions. Use ONLY item numbers from the menu below; never invent items or choices. Omit empty fields (no empty note or opts). NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
+Put modifiers that are not menu options (sugar, no ice, extra hot...) in "note". Quantity words: واحد=1, اثنين/ثنتين/ثنين/كوبين=2, ثلاثة=3, etc.; speech-to-text may glue the quantity to the verb ("بدخنين لاتيه" = بدي اثنين لاتيه = 2 lattes) - never put such words in "note". A number followed by قطع/قطعة/حبة refers to a pieces/size choice, not the quantity.
 If a required single-choice option was not said, add the item with that group left out of "opts" (the app will ask). Never fill "pieces" groups.
 If "asked_for" is set, the app has just asked the customer for that detail out loud: a short bare answer (a name, a number, a colour, a car) is that field, e.g. asked_for car_plate + said "٣٤٥٦ م" -> car_plate "3456 م"; asked_for name + said "محمد" -> name "محمد".
 If the customer answers a pending question (given below) with just a choice, return {"type":"add"} for that pending item with the chosen option.
@@ -148,32 +157,35 @@ Customer details - always extract every one that appears, even inside a long sen
 - car_make: brand and/or model as said, written nicely (e.g. "تويوتا لاندكروزر", "Nissan Patrol", "لكزس").
 - car_color: one colour word in Arabic (أبيض، أسود، فضي، رمادي، أحمر، أزرق، كحلي، أخضر، بني، ذهبي، بيج، عنابي...); convert English colours to Arabic.
 - car_plate: 1 to 5 digits plus optional 1-2 letters (Arabic or English), e.g. "12345 ب" or "4521 AR" or "6432 ح ر". Spoken digits become numbers. Do not confuse it with the phone.
-Return an "info" action for each detail found in "said" (also when it corrects a known one).`;
-  const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, asked_for: body.asked || null, pending: body.pending || null, cart: body.cart || [], menu: compact });
+Return an "info" action for each detail found in "said" (also when it corrects a known one).
+MENU (n = item number): ${JSON.stringify(compact)}`;
+  const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, asked_for: body.asked || null, pending: pend, cart: cartN });
+  const llm = ["gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o-mini"].includes(body.model) ? body.model : MODEL;
   const tl = Date.now();
   const ai = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: MODEL, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+    body: JSON.stringify({ model: llm, temperature: 0, max_tokens: 500, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
   });
   if (!ai.ok) return json({ transcript, actions: [], ask: null, error: "AI_FAILED" });
   let out: any = {};
   try { out = JSON.parse((await ai.json()).choices?.[0]?.message?.content || "{}"); } catch { out = {}; }
   tm.llm = Date.now() - tl;
 
-  // 3) keep only valid actions
+  // 3) keep only valid actions, turning the short numbers back into real ids
   const byId = new Map(items.map((i) => [i.id, i]));
   const validOpts = (it: Item, o: any) => {
     const res: Record<string, string[]> = {};
-    for (const g of it.options || []) {
-      if (g.type === "pieces") continue;
-      const v = (Array.isArray(o?.[g.id]) ? o[g.id] : []).filter((cid: string) => (g.choices || []).some((c: any) => c.id === cid));
+    groupsOf(it).forEach((g: any, gi: number) => {
+      const picked = Array.isArray(o?.[String(gi + 1)]) ? o[String(gi + 1)] : [];
+      const v = picked.map((c: any) => (g.choices || [])[Number(c) - 1]?.id).filter(Boolean);
       if (v.length) res[g.id] = g.type === "multi" ? v : [v[0]];
-    }
+    });
     return res;
   };
   const actions: any[] = [];
-  for (const a of Array.isArray(out.actions) ? out.actions.slice(0, 30) : []) {
+  for (const a0 of Array.isArray(out.actions) ? out.actions.slice(0, 30) : []) {
+    const a = { ...a0, id: items[Number(a0?.item) - 1]?.id };
     if (a?.type === "add" && byId.has(a.id) && !(a.said && heard(String(a.said), transcript)) && !body.pending) continue;
     if (a?.type === "add" && byId.has(a.id) && a.said && !resembles(String(a.said), byId.get(a.id)!)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
     else if (a?.type === "add" && byId.has(a.id)) actions.push({ type: "add", id: a.id, qty: Math.max(1, Math.min(20, parseInt(a.qty) || 1)), opts: validOpts(byId.get(a.id)!, a.opts), note: String(a.note || "").slice(0, 120) });
@@ -184,6 +196,7 @@ Return an "info" action for each detail found in "said" (also when it corrects a
     else if (a?.type === "unknown" && a.said && heard(String(a.said), transcript)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
   }
   // keep a record of what was heard and done, to track down wrong additions
+  tm.model = llm as any;
   try { await admin.from("voice_logs").insert({ restaurant_id: r.id, transcript, previous: String(body.previous || "").slice(0, 600), asked: body.asked || null, ai: out.actions || null, actions, ms: Date.now() - t0, timing: tm }); } catch { /* logging never blocks the order */ }
   return json({ transcript, actions, ask: null });
 });
