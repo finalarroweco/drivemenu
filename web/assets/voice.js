@@ -376,7 +376,8 @@
   function stop() { endSession(''); }
   // what happened on this phone during the session (test site only), so problems can be traced without guessing
   function sendDiag() {
-    if (window.DM_ENV === 'prod' || !server) return;
+    let flag = false; try { flag = sessionStorage.getItem('dm-voice') === '1'; } catch (e) {}
+    if ((window.DM_ENV === 'prod' && !flag) || !server) return;   // on the live site only for ?voice=1 test sessions
     const d = Object.assign({ ua: navigator.userAgent.slice(0, 160), talk, ac: vad && vad.ac ? vad.ac.state : null }, DG);
     fetch(VURL(), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, diag: d }) }).catch(() => {});
     Object.assign(DG, { segs: 0, sent: 0, dropped: 0, maxRms: 0, ttsOk: 0, ttsFail: 0, local: 0, restarts: 0, errs: [] });
