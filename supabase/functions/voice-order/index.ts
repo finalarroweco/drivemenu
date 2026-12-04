@@ -21,6 +21,10 @@ const MODEL = Deno.env.get("VOICE_MODEL") || "gpt-4.1-mini";
 const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-mini-transcribe";
 const TTS = Deno.env.get("VOICE_TTS_MODEL") || "gpt-4o-mini-tts";
 const VOICE = Deno.env.get("VOICE_TTS_VOICE") || "coral";
+// live conversation (Realtime API): models tried in order until one is available to this key
+const RT_MODELS = (Deno.env.get("VOICE_RT_MODELS") || "gpt-realtime-2.1-mini,gpt-realtime-mini,gpt-realtime").split(",").map((x) => x.trim()).filter(Boolean);
+const RT_VOICE = Deno.env.get("VOICE_RT_VOICE") || "marin";
+const RT_ON = Deno.env.get("VOICE_RT") !== "off";
 
 // simple per-instance limit: 40 requests / 5 minutes per caller
 const hits = new Map<string, number[]>();
@@ -62,7 +66,7 @@ type Item = { id: string; name_ar: string; name_en: string; is_available: boolea
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method === "GET") return json({ server: !!KEY });
+  if (req.method === "GET") return json({ server: !!KEY, realtime: !!KEY && RT_ON });
   if (req.method !== "POST") return json({ error: "METHOD" }, 405);
   if (!KEY) return json({ error: "NOT_CONFIGURED" }, 503);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "anon";
@@ -70,7 +74,7 @@ Deno.serve(async (req) => {
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "BAD_REQUEST" }, 400); }
   if (limited(body.say ? ip + "|say" : ip)) return json({ error: "RATE_LIMIT" }, 429);
-  const { data: r } = await admin.from("restaurants").select("id, slug, name_en, is_open, is_suspended").eq("slug", String(body.slug || "")).maybeSingle();
+  const { data: r } = await admin.from("restaurants").select("id, slug, name_ar, name_en, is_open, is_suspended").eq("slug", String(body.slug || "")).maybeSingle();
   if (!r || r.is_suspended) return json({ error: "NOT_FOUND" }, 404);
   if (body.diag) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "diag", ai: body.diag }); } catch { /* ignore */ } return json({ ok: true }); }
 
@@ -97,8 +101,58 @@ Deno.serve(async (req) => {
     ttsMem.set(mkey, audio);
     return new Response(audio, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
   }
-  const { data: menu } = await admin.from("menu_items").select("id, name_ar, name_en, is_available, options").eq("restaurant_id", r.id);
+  const { data: menu } = await admin.from("menu_items").select("id, name_ar, name_en, price, is_available, options").eq("restaurant_id", r.id);
   const items = (menu || []) as Item[];
+
+  // live conversation: a short-lived key for this restaurant, with its menu, the rules and the cart tools
+  if (body.realtime) {
+    if (!RT_ON) return json({ error: "RT_OFF" }, 503);
+    const ar = body.lang !== "en";
+    const mode = ["car", "pickup", "table"].includes(body.mode) ? body.mode : "car";
+    const groupsOf = (i: any) => (i.options || []).filter((g: any) => g.type !== "pieces");
+    const menuTxt = items.map((i: any, k) => {
+      const gs = groupsOf(i).map((g: any, gi: number) => `  option ${gi + 1} ${g.name_ar}${g.required ? " (required)" : ""}${g.type === "multi" ? " (any)" : ""}: ` + (g.choices || []).map((c: any, ci: number) => `${ci + 1}=${c.name_ar}${Number(c.price) ? " +" + Number(c.price) : ""}`).join(", ")).join("\n");
+      return `${k + 1}. ${i.name_ar} / ${i.name_en} - ${Number(i.price)} OMR${i.is_available === false ? " (SOLD OUT today)" : ""}${gs ? "\n" + gs : ""}`;
+    }).join("\n");
+    const need = mode === "car" ? "name, phone, car make and colour, plate number (phone and plate are required)" : mode === "pickup" ? "name and phone (phone is required)" : "nothing (table order)";
+    const instructions = `You are the voice cashier of "${r.name_ar || r.name_en}" (a cafe/restaurant in Oman), taking a ${mode === "car" ? "drive-thru (customer in their car)" : mode === "pickup" ? "pickup" : "table"} order.
+LANGUAGE: ${ar ? "speak ONLY casual spoken Omani Gulf Arabic (e.g. هلا والله، ايش تبا، تمام، حاضر، كم رقم تلفونك، ايش سيارتك، تبا شي ثاني) - never Modern Standard Arabic. If the customer speaks English, answer in English." : "English, casual and friendly."}
+STYLE: extremely short and fast - usually 2 to 6 words. Never repeat the whole order back. Never read prices unless asked. No small talk.
+TOOLS: the moment the customer names an item, call add_item (one call per item, with qty). If an item has a required option they did not say, ask it in a few words first (e.g. "اي حليب تبا؟"), then call add_item. remove_item when they cancel something. set_customer as soon as they say any detail (name, phone 8 digits starting 7 or 9, car make, colour, plate digits + letters). When they say they are done (خلاص، بس، هذا كله، that's it), call finish_order.
+AFTER EACH TOOL: read its result. If "missing" lists details, ask for the FIRST one only, in a few words. If nothing is missing, ask "تبا شي ثاني؟". If add_item returns "ask", ask that option in a few words with its choices, then call add_item again with it. If finish_order says missing, ask for it. If finish_order is ok, say "تمام، راجع طلبك وأرسله" and stop.
+Details needed for this order: ${need}.
+NEVER add anything the customer did not clearly ask for. If they ask for something not on the menu, say it is not available (هذا ما موجود عندنا) and do not add anything else. Items marked SOLD OUT cannot be added.
+MENU (use the item number in tools; option and choice numbers are per item):
+${menuTxt}`;
+    const tools = [
+      { type: "function", name: "add_item", description: "Add a menu item to the cart as soon as the customer orders it.", parameters: { type: "object", properties: { item: { type: "integer", description: "item number from MENU" }, qty: { type: "integer", minimum: 1 }, options: { type: "object", description: "option number -> array of choice numbers, e.g. {\"1\":[2]}", additionalProperties: { type: "array", items: { type: "integer" } } }, note: { type: "string", description: "short free-text request (no sugar, extra hot...)" } }, required: ["item", "qty"] } },
+      { type: "function", name: "remove_item", description: "Remove an item the customer cancels.", parameters: { type: "object", properties: { item: { type: "integer" } }, required: ["item"] } },
+      { type: "function", name: "set_customer", description: "Save customer details as soon as they are said.", parameters: { type: "object", properties: { name: { type: "string" }, phone: { type: "string" }, car_make: { type: "string" }, car_color: { type: "string", description: "one Arabic colour word" }, car_plate: { type: "string" } } } },
+      { type: "function", name: "finish_order", description: "The customer is done ordering; opens the review screen.", parameters: { type: "object", properties: {} } },
+    ];
+    const known = body.details && Object.keys(body.details).length ? `\nAlready known customer details: ${JSON.stringify(body.details)}` : "";
+    const session = {
+      type: "realtime", instructions: instructions + known, tools, tool_choice: "auto",
+      output_modalities: ["audio"],
+      audio: {
+        input: { transcription: { model: "gpt-4o-mini-transcribe", language: ar ? "ar" : "en" }, noise_reduction: { type: "near_field" }, turn_detection: { type: "server_vad", threshold: 0.6, prefix_padding_ms: 300, silence_duration_ms: 500 } },
+        output: { voice: RT_VOICE, speed: 1.1 },
+      },
+    };
+    let last = "";
+    for (const model of RT_MODELS) {
+      const cs = await fetch("https://api.openai.com/v1/realtime/client_secrets", { method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ expires_after: { anchor: "created_at", seconds: 120 }, session: { ...session, model } }) });
+      if (cs.ok) {
+        const j = await cs.json();
+        const map = items.map((i: any) => ({ id: i.id, groups: groupsOf(i).map((g: any) => ({ id: g.id, choices: (g.choices || []).map((c: any) => c.id) })) }));
+        try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "rt_session", transcript: model, ms: Date.now() - t0 }); } catch { /* ignore */ }
+        return json({ key: j.value || j.client_secret?.value, model, url: "https://api.openai.com/v1/realtime/calls", menu: map });
+      }
+      last = `${model}:${cs.status}:${(await cs.text()).slice(0, 200)}`;
+    }
+    try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "rt_error", transcript: last }); } catch { /* ignore */ }
+    return json({ error: "RT_FAILED", detail: last }, 502);
+  }
 
   // 1) speech -> text
   let transcript = String(body.text || "").slice(0, 600), raw = "";
