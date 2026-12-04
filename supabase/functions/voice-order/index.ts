@@ -30,6 +30,14 @@ function limited(ip: string) {
   if (hits.size > 5000) hits.clear();
   return list.length > 40;
 }
+const ttsMem = new Map<string, Uint8Array>();
+
+// the words the AI says it heard for an item must really be in what the customer said (no items from silence, noise or earlier phrases)
+function heard(said: string, transcript: string) {
+  const s = normA(said).filter((w) => !GENERIC.has(w)); if (!s.length) return false;
+  const t = normA(transcript);
+  return s.some((a) => t.some((b) => a === b || (Math.min(a.length, b.length) >= 4 && lev(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 4))) || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)))));
+}
 
 // the item name must really resemble what the customer said, so the AI cannot swap Americano for Karak
 const normA = (x: string) => String(x || "").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).map((w) => w.replace(/^(وال|بال|ال|و)(?=.{3,})/, "")).filter((w) => w.length >= 3);
@@ -58,10 +66,9 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "METHOD" }, 405);
   if (!KEY) return json({ error: "NOT_CONFIGURED" }, 503);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "anon";
-  if (limited(ip)) return json({ error: "RATE_LIMIT" }, 429);
-
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "BAD_REQUEST" }, 400); }
+  if (limited(body.say ? ip + "|say" : ip)) return json({ error: "RATE_LIMIT" }, 429);
   const { data: r } = await admin.from("restaurants").select("id, slug, name_en, is_open, is_suspended").eq("slug", String(body.slug || "")).maybeSingle();
   if (!r || r.is_suspended) return json({ error: "NOT_FOUND" }, 404);
 
@@ -69,18 +76,24 @@ Deno.serve(async (req) => {
   if (body.say) {
     const text = String(body.say).slice(0, 220);
     const ar = body.lang !== "en";
+    const mkey = (ar ? "ar|" : "en|") + text;
+    const hit = ttsMem.get(mkey);
+    if (hit) return new Response(hit, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
     const sp = await fetch("https://api.openai.com/v1/audio/speech", {
       method: "POST",
       headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: TTS, voice: VOICE, input: text, response_format: "mp3",
         instructions: ar
-          ? "تحدث بلهجة خليجية عُمانية ودودة مثل كاشير مقهى مرحّب، بسرعة طبيعية ونبرة واضحة وقصيرة. Speak Gulf (Omani) Arabic, warm and quick, like a friendly cafe cashier."
+          ? "تحدث بلهجة خليجية عُمانية ودودة مثل كاشير مقهى مرحّب، بسرعة ونبرة واضحة. Speak Gulf (Omani) Arabic, warm, brisk and upbeat, like a friendly cafe cashier; no long pauses."
           : "Warm, quick, friendly cafe cashier.",
       }),
     });
     if (!sp.ok) return json({ error: "TTS_FAILED", status: sp.status }, 502);
-    return new Response(sp.body, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+    const audio = new Uint8Array(await sp.arrayBuffer());
+    if (ttsMem.size > 300) ttsMem.clear();
+    ttsMem.set(mkey, audio);
+    return new Response(audio, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
   }
   const { data: menu } = await admin.from("menu_items").select("id, name_ar, name_en, is_available, options").eq("restaurant_id", r.id);
   const items = (menu || []) as Item[];
@@ -95,10 +108,12 @@ Deno.serve(async (req) => {
     const fd = new FormData();
     fd.append("file", new Blob([bytes], { type: mime }), "order." + ext);
     fd.append("model", STT);
-    fd.append("prompt", "طلب من مطعم في عُمان باللهجة الخليجية، فيه أصناف ومعلومات الزبون: الاسم ورقم الجوال ونوع السيارة ولونها ورقم اللوحة. اكتب الأرقام بالأرقام مثل 91234567 و 12345 ب. أسماء الأصناف: " + items.slice(0, 120).map((i) => `${i.name_ar} (${i.name_en})`).join("، "));
+    fd.append("prompt", "زبون يطلب من سيارته بلهجة عمانية. الأرقام بالأرقام. " + items.slice(0, 80).map((i) => i.name_ar).join("، "));
     const tr = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
     if (!tr.ok) return json({ error: "STT_FAILED", status: tr.status }, 502);
     transcript = String((await tr.json()).text || "").trim();
+    // speech-to-text sometimes returns its own prompt back when it only heard noise
+    if (/زبون يطلب|بلهجة عمانية|الأرقام بالأرقام/.test(transcript)) transcript = "";
   }
   if (!transcript) return json({ transcript: "", actions: [], ask: null });
 
@@ -115,7 +130,7 @@ Action types:
 - {"type":"info","field":"name"|"phone"|"car_plate"|"car_make"|"car_color","value":"..."}
 - {"type":"checkout"} when the customer says they are done.
 - {"type":"unknown","said":"<the words>"} for something the customer asked for that is NOT on this menu.
-Rules: use ONLY ids from the menu below; never invent items or choices. NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
+Rules: add ONLY items the customer clearly asks for in "said"; if "said" is noise, a greeting, a question or unclear, return no add actions. Use ONLY ids from the menu below; never invent items or choices. NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
 Put modifiers that are not menu options (sugar, no ice, extra hot...) in "note". Quantity words: واحد=1, اثنين/ثنتين/كوبين=2, ثلاثة=3, etc. A number followed by قطع/قطعة/حبة refers to a pieces/size choice, not the quantity.
 If a required single-choice option was not said, add the item with that group left out of "opts" (the app will ask). Never fill "pieces" groups.
 If "asked_for" is set, the app has just asked the customer for that detail out loud: a short bare answer (a name, a number, a colour, a car) is that field, e.g. asked_for car_plate + said "٣٤٥٦ م" -> car_plate "3456 م"; asked_for name + said "محمد" -> name "محمد".
@@ -151,13 +166,14 @@ Return an "info" action for each detail found in "said" (also when it corrects a
   };
   const actions: any[] = [];
   for (const a of Array.isArray(out.actions) ? out.actions.slice(0, 30) : []) {
+    if (a?.type === "add" && byId.has(a.id) && !(a.said && heard(String(a.said), transcript)) && !body.pending) continue;
     if (a?.type === "add" && byId.has(a.id) && a.said && !resembles(String(a.said), byId.get(a.id)!)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
     else if (a?.type === "add" && byId.has(a.id)) actions.push({ type: "add", id: a.id, qty: Math.max(1, Math.min(20, parseInt(a.qty) || 1)), opts: validOpts(byId.get(a.id)!, a.opts), note: String(a.note || "").slice(0, 120) });
     else if (a?.type === "remove" && byId.has(a.id)) actions.push({ type: "remove", id: a.id });
     else if (a?.type === "info" && ["name", "phone", "car_plate", "car_make", "car_color"].includes(a.field) && a.value)
       actions.push({ type: "info", field: a.field, value: cleanInfo(a.field, String(a.value)) });
     else if (a?.type === "checkout") actions.push({ type: "checkout" });
-    else if (a?.type === "unknown" && a.said) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
+    else if (a?.type === "unknown" && a.said && heard(String(a.said), transcript)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
   }
   return json({ transcript, actions, ask: null });
 });

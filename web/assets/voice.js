@@ -322,7 +322,7 @@
   function uiOn(on) { el('vMic').classList.toggle('on', on); el('vMic').innerHTML = on ? STOP : MIC; }
   async function start() {
     session = true; finals = []; errCount = 0; showText('', ''); uiOn(true); listening = true; askCount = {}; asked = null;
-    unlockAudio();
+    unlockAudio(); prefetch();
     if (server) { await startServer(); if (session) greet(); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { endSession(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); return; }
@@ -379,11 +379,11 @@
     try { await ac.resume(); } catch (e) {}
     ac.createMediaStreamSource(ms).connect(an);
     const buf = new Uint8Array(an.fftSize);
-    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false;
-    const newRec = () => { chunks = []; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
+    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false, voiced = 0, lastT = 0;
+    const newRec = () => { chunks = []; voiced = 0; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
     const cut = () => {
       if (!recr || recr.state !== 'recording') return;
-      const r = recr, got = chunks; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); };
+      const r = recr, got = chunks, enough = voiced >= 350; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (enough && blob.size > 3000) queue = queue.then(() => sendSegment(blob)); };
       r.stop(); if (session) newRec();
     };
     newRec(); el('vLevel').hidden = false;
@@ -391,10 +391,10 @@
     const tick = () => {
       if (paused) { el('vLevel').firstChild.style.width = '0%'; if (session) raf = requestAnimationFrame(tick); return; }
       an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
-      const rms = Math.sqrt(sum / buf.length), now = Date.now();
+      const rms = Math.sqrt(sum / buf.length), now = Date.now(), dt = lastT ? Math.min(100, now - lastT) : 0; lastT = now;
       el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
-      if (rms > 6) { speaking = true; lastVoice = now; }
-      if (speaking && now - lastVoice > 1200 && now - segStart > 900) { speaking = false; cut(); }
+      if (rms > 7) { speaking = true; lastVoice = now; voiced += dt; }
+      if (speaking && now - lastVoice > 800 && now - segStart > 700) { speaking = false; cut(); }
       else if (!speaking && now - segStart > 8000) { recr.onstop = null; recr.stop(); newRec(); } // drop long silence
       else if (now - segStart > 20000) cut();
       if (session) raf = requestAnimationFrame(tick);
@@ -403,7 +403,7 @@
     vad = {
       // the reply is played through the speaker: stop listening meanwhile so the mic does not hear it as an order
       pause() { if (paused) return; paused = true; if (speaking) { speaking = false; const r = recr, got = chunks; if (r && r.state === 'recording') { r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); }; r.stop(); } } else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } },
-      resume() { if (!paused || !session) return; paused = false; speaking = false; newRec(); },
+      resume() { if (!paused || !session) return; paused = false; speaking = false; lastT = 0; newRec(); },
       stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
   async function sendSegment(blob, text) {
@@ -419,7 +419,7 @@
       const said = j.transcript || text || '';
       if (said) { const prev = finals.slice(-2, -1).join(' '); const loc = parse((prev ? prev + ' ' : '') + said, [], null).actions.filter(a => a.type === 'info'); for (const a of loc) if (!acts.some(b => b.type === 'info' && b.field === a.field) && !(draft && draft[a.field])) acts.push(a); }
       if (j.transcript && !acts.some(a => a.type === 'checkout') && parse(j.transcript, [], null).actions.some(a => a.type === 'checkout')) acts.push({ type: 'checkout' });
-      if (acts.length) apply(acts); else if (said && answerAsked(said)) {} else if (j.transcript) handleText(j.transcript);
+      if (acts.length) apply(acts); else if (said && answerAsked(said)) {} else if (said && askedMore && /^(لا|لاء|no|nope|بس|لا بس)( شكرا| thanks)?$/.test(norm(said).trim())) apply([{ type: 'checkout' }]);
     } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
@@ -520,23 +520,34 @@
   })[k];
   function missing(list) { const d = details(); return list.filter(k => !d[k]); }
   function joinNames(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join('، ') + L(' و', ' and ') + a[a.length - 1]; }
-  function greet() { if (!log.length && !cartCount()) say(L('أهلاً وسهلاً! شو تحب تطلب؟', 'Welcome! What would you like to order?')); }
+  const P = {
+    hi: () => L('أهلاً وسهلاً! شو تحب تطلب؟', 'Welcome! What would you like to order?'),
+    ok: () => L('تمام.', 'Got it.'),
+    notOnMenu: () => L('هذا مش موجود بالمنيو.', 'That is not on the menu.'),
+    what: () => L('شو تحب تطلب؟', 'What would you like?'),
+    review: () => L('ممتاز، راجع طلبك وأرسله.', 'Great, review your order and send it.'),
+    more: () => L('تبي شي ثاني؟ ولا خلصت؟', 'Anything else, or are you done?'),
+  };
+  // every phrase the app can say, fetched once when the mic opens so replies play straight away
+  function phrases() { const qs = ORDER().map(Q), b = [P.hi(), P.what(), P.review(), P.more(), P.notOnMenu()]; for (const q of qs) b.push(q, P.ok() + ' ' + q); b.push(P.ok() + ' ' + P.more(), P.ok() + ' ' + P.review(), P.notOnMenu() + ' ' + P.what()); return [...new Set(b)]; }
+  function prefetch() { if (!server || !talk) return; for (const t of phrases()) tts(t).catch(() => {}); }
+  function greet() { if (!log.length && !cartCount()) say(P.hi()); }
   function respond(t) {
     if (!t) return; turn = null; askedMore = false;
-    const parts = [];
-    if (t.added.length) parts.push(L('تمام، ضفت ', 'Done, added ') + joinNames(t.added) + '.');
-    else if (t.info.length) parts.push(L('تمام.', 'Got it.'));
-    if (t.unknown.length) parts.push(L(`«${t.unknown[0]}» مش موجود بالمنيو.`, `"${t.unknown[0]}" is not on the menu.`));
-    if (pending) { const g = (pending.item.options || []).find(x => x.id === pending.groupId); parts.push(`${App.L(pending.item, 'name')}: ${g ? App.L(g, 'name') : L('اختار', 'choose')}؟`); return say(parts.join(' ')); }
-    if (!cartCount()) { if (parts.length) parts.push(L('شو تحب تطلب؟', 'What would you like?')); return parts.length && say(parts.join(' ')); }
+    const parts = [], talkp = [];
+    if (t.added.length) { parts.push(L('تمام، ضفت ', 'Done, added ') + joinNames(t.added) + '.'); talkp.push(P.ok()); }
+    else if (t.info.length) { parts.push(L('تمام.', 'Got it.')); talkp.push(P.ok()); }
+    if (t.unknown.length) { parts.push(L(`«${t.unknown[0]}» مش موجود بالمنيو.`, `"${t.unknown[0]}" is not on the menu.`)); talkp.length = 0; talkp.push(P.notOnMenu()); }
+    const out = (extra, after) => { if (extra) { parts.push(extra); talkp.push(extra); } say(parts.join(' '), after, talkp.join(' ')); };
+    if (pending) { const g = (pending.item.options || []).find(x => x.id === pending.groupId); return out(`${App.L(pending.item, 'name')}: ${g ? App.L(g, 'name') : L('اختار', 'choose')}؟`); }
+    if (!cartCount()) { if (parts.length) out(P.what()); return; }
     const need = missing(REQ());
-    if (t.checkout && !need.length) { asked = null; parts.push(L('ممتاز، راجع طلبك وأرسله.', 'Great, review your order and send it.')); say(parts.join(' '), () => { if (!pending && cartCount()) { close(); openSheet(); } }); return; }
+    if (t.checkout && !need.length) { asked = null; out(P.review(), () => { if (!pending && cartCount()) { close(); openSheet(); } }); return; }
     // ask each missing detail at most twice, required ones first when the customer wants to finish
     const order = t.checkout ? [...need, ...missing(ORDER()).filter(k => !need.includes(k))] : missing(ORDER());
     const k = order.find(x => (askCount[x] || 0) < 2) || (t.checkout ? need[0] : null);
-    if (k) { asked = k; askCount[k] = (askCount[k] || 0) + 1; parts.push(Q(k)); }
-    else { asked = null; askedMore = true; parts.push(L('تبي شي ثاني؟ ولا خلصت؟', 'Anything else, or are you done?')); }
-    say(parts.join(' '));
+    if (k) { asked = k; askCount[k] = (askCount[k] || 0) + 1; out(Q(k)); }
+    else { asked = null; askedMore = true; out(P.more()); }
   }
   // a short reply to a question the app asked ("أحمد", "91234567", "بيضاء") is taken as that detail
   function answerAsked(text) {
@@ -565,14 +576,33 @@
   }
   function mute(on) {
     muted = on;
-    if (vad) on ? vad.pause() : setTimeout(() => { if (!muted && vad) vad.resume(); }, 250);
+    if (vad) on ? vad.pause() : setTimeout(() => { if (!muted && vad) vad.resume(); }, 500);
     else if (SRC && session) { if (on) { if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} } } else setTimeout(() => { if (!muted && session && !sr) runSR(SRC); }, 250); }
     if (session) setState(on ? L('لحظة…', 'One moment…') : L('بسمعك… كمّل', 'Listening… go on'));
   }
   function hushNow() { sayTok++; try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (muted) mute(false); if (ready) el('vReply').classList.remove('talking'); }
-  function say(text, after) {
-    if (!text) return;
-    showReply(text, false);
+  // spoken audio per phrase: memory, then the phone's cache (kept between visits), then the server
+  function tts(text) {
+    if (ttsCache.has(text)) return ttsCache.get(text);
+    const key = 'https://voice.local/' + (App.lang === 'ar' ? 'ar/' : 'en/') + encodeURIComponent(text);
+    const p = (async () => {
+      let c = null; try { c = window.caches ? await caches.open('dm-voice-1') : null; } catch (e) {}
+      let res = c ? await c.match(key).catch(() => null) : null;
+      if (!res) {
+        const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, say: text, lang: App.lang }) });
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('audio')) throw new Error('tts');
+        const b = await r.blob(); res = new Response(b, { headers: { 'Content-Type': 'audio/mpeg' } });
+        if (c) c.put(key, res.clone()).catch(() => {});
+      }
+      return URL.createObjectURL(await res.blob());
+    })();
+    p.catch(() => ttsCache.delete(text));
+    ttsCache.set(text, p); return p;
+  }
+  function say(shown, after, spoken) {
+    if (!shown) return;
+    showReply(shown, false);
+    const text = spoken || shown;
     const tok = ++sayTok;
     const finish = () => { if (tok !== sayTok) return; el('vReply').classList.remove('talking'); if (muted) mute(false); if (after) after(); };
     if (!talk || !session || (text === lastSaid && Date.now() - lastSaidAt < 4000)) { if (after) setTimeout(after, 700); return; }
@@ -591,9 +621,7 @@
       } catch (e) { done(); }
     };
     if (!server) return local();
-    const cached = ttsCache.get(text);
-    (cached ? Promise.resolve(cached) : fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, say: text, lang: App.lang }) })
-      .then(r => (r.ok && (r.headers.get('content-type') || '').includes('audio') ? r.blob() : null)).then(b => { if (!b) return null; const u = URL.createObjectURL(b); if (ttsCache.size < 30) ttsCache.set(text, u); return u; }))
+    tts(text)
       .then(u => {
         if (tok !== sayTok) return;
         if (!u) return local();
