@@ -72,6 +72,7 @@ Deno.serve(async (req) => {
   if (limited(body.say ? ip + "|say" : ip)) return json({ error: "RATE_LIMIT" }, 429);
   const { data: r } = await admin.from("restaurants").select("id, slug, name_en, is_open, is_suspended").eq("slug", String(body.slug || "")).maybeSingle();
   if (!r || r.is_suspended) return json({ error: "NOT_FOUND" }, 404);
+  if (body.diag) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "diag", ai: body.diag }); } catch { /* ignore */ } return json({ ok: true }); }
 
   // spoken reply: the app's short confirmation or question, read out in a friendly Gulf voice
   if (body.say) {
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
   const items = (menu || []) as Item[];
 
   // 1) speech -> text
-  let transcript = String(body.text || "").slice(0, 600);
+  let transcript = String(body.text || "").slice(0, 600), raw = "";
   if (!transcript && body.audio) {
     const bytes = Uint8Array.from(atob(String(body.audio)), (c) => c.charCodeAt(0));
     if (bytes.length > 4_000_000) return json({ error: "TOO_LONG" }, 413);
@@ -114,10 +115,11 @@ Deno.serve(async (req) => {
     const tr = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
     if (!tr.ok) return json({ error: "STT_FAILED", status: tr.status }, 502);
     transcript = String((await tr.json()).text || "").trim();
+    raw = transcript;
     // speech-to-text sometimes returns its own prompt back when it only heard noise
     if (/زبون يطلب|بلهجة عمانية|الأرقام بالأرقام/.test(transcript)) transcript = "";
   }
-  if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", asked: body.asked || null, ms: Date.now() - t0 }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
+  if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", transcript: raw || null, asked: body.asked || null, ai: { bytes: body.audio ? String(body.audio).length : 0, mime: body.mime || null }, ms: Date.now() - t0 }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
 
   // 2) text -> actions, limited to this menu
   const compact = items.map((i) => ({

@@ -238,6 +238,7 @@
   let ready = false, server = null, listening = false, pending = null, log = [], rec = null, sr = null, finalText = '', stream = null, levelRaf = 0;
   const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
   const SPK0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>';
+  const DG = { segs: 0, sent: 0, dropped: 0, maxRms: 0, ttsOk: 0, ttsFail: 0, local: 0, restarts: 0, errs: [] };
   let talk = true; try { talk = localStorage.getItem('dm-voice-talk') !== '0'; } catch (e) {}
   const VURL = () => (window.APP_CONFIG && APP_CONFIG.SUPABASE_URL) + '/functions/v1/voice-order';
   const el = id => document.getElementById(id);
@@ -275,7 +276,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v4</small>' : '');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v6</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -364,8 +365,16 @@
     if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} }
     if (vad) vad.stop();
     setState(msg || '');
+    sendDiag();
   }
   function stop() { endSession(''); }
+  // what happened on this phone during the session (test site only), so problems can be traced without guessing
+  function sendDiag() {
+    if (window.DM_ENV === 'prod' || !server) return;
+    const d = Object.assign({ ua: navigator.userAgent.slice(0, 160), talk, ac: vad && vad.ac ? vad.ac.state : null }, DG);
+    fetch(VURL(), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, diag: d }) }).catch(() => {});
+    Object.assign(DG, { segs: 0, sent: 0, dropped: 0, maxRms: 0, ttsOk: 0, ttsFail: 0, local: 0, restarts: 0, errs: [] });
+  }
 
   // server engine with silence detection
   let vad = null;
@@ -379,11 +388,11 @@
     try { await ac.resume(); } catch (e) {}
     ac.createMediaStreamSource(ms).connect(an);
     const buf = new Uint8Array(an.fftSize);
-    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false, voiced = 0, lastT = 0;
+    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false, voiced = 0, lastT = 0, floor = -1;
     const newRec = () => { chunks = []; voiced = 0; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
     const cut = () => {
       if (!recr || recr.state !== 'recording') return;
-      const r = recr, got = chunks, enough = voiced >= 350; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (enough && blob.size > 3000) queue = queue.then(() => sendSegment(blob)); };
+      const r = recr, got = chunks, enough = voiced >= 350; DG.segs++; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (enough && blob.size > 3000) { DG.sent++; queue = queue.then(() => sendSegment(blob)); } else DG.dropped++; };
       r.stop(); if (session) newRec();
     };
     newRec(); el('vLevel').hidden = false;
@@ -393,17 +402,30 @@
       an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
       const rms = Math.sqrt(sum / buf.length), now = Date.now(), dt = lastT ? Math.min(100, now - lastT) : 0; lastT = now;
       el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
-      if (rms > 7) { speaking = true; lastVoice = now; voiced += dt; }
+      if (rms > DG.maxRms) DG.maxRms = Math.round(rms);
+      // background noise (car engine, AC, street) is measured all the time; only sound clearly above it counts as speech
+      if (floor < 0) floor = rms;
+      const thr = Math.max(7, floor * 1.8 + 4);
+      if (rms < thr) floor = floor * 0.985 + rms * 0.015; else floor = floor * 0.9995 + rms * 0.0005;
+      DG.floor = Math.round(floor);
+      if (rms > thr) { speaking = true; lastVoice = now; voiced += dt; }
       if (speaking && now - lastVoice > 800 && now - segStart > 700) { speaking = false; cut(); }
       else if (!speaking && now - segStart > 8000) { recr.onstop = null; recr.stop(); newRec(); } // drop long silence
-      else if (now - segStart > 20000) cut();
+      else if (now - segStart > 9000) cut();
       if (session) raf = requestAnimationFrame(tick);
     };
     tick();
     vad = {
       // the reply is played through the speaker: stop listening meanwhile so the mic does not hear it as an order
       pause() { if (paused) return; paused = true; if (speaking) { speaking = false; const r = recr, got = chunks; if (r && r.state === 'recording') { r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); }; r.stop(); } } else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } },
-      resume() { if (!paused || !session) return; paused = false; speaking = false; lastT = 0; newRec(); },
+      resume() {
+        if (!paused || !session) return; paused = false; speaking = false; lastT = 0;
+        const tr = ms.getAudioTracks()[0];
+        if (!tr || tr.readyState === 'ended') { DG.restarts++; const v = vad; vad = null; v.kill(); startServer(); return; }
+        if (ac.state !== 'running') ac.resume().catch(() => {});
+        newRec();
+      },
+      ac, kill() { cancelAnimationFrame(raf); try { if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } } catch (e) {} ms.getTracks().forEach(t => t.stop()); },
       stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
   async function sendSegment(blob, text) {
@@ -420,7 +442,7 @@
       if (said) { const prev = finals.slice(-2, -1).join(' '); const loc = parse((prev ? prev + ' ' : '') + said, [], null).actions.filter(a => a.type === 'info'); for (const a of loc) if (!acts.some(b => b.type === 'info' && b.field === a.field) && !(draft && draft[a.field])) acts.push(a); }
       if (j.transcript && !acts.some(a => a.type === 'checkout') && parse(j.transcript, [], null).actions.some(a => a.type === 'checkout')) acts.push({ type: 'checkout' });
       if (acts.length) apply(acts); else if (said && answerAsked(said)) {} else if (said && askedMore && /^(لا|لاء|no|nope|بس|لا بس)( شكرا| thanks)?$/.test(norm(said).trim())) apply([{ type: 'checkout' }]);
-    } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
+    } catch (e) { DG.errs.push(String(e && e.message || e).slice(0, 60)); if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
   // ---------- applying what was understood ----------
@@ -580,7 +602,8 @@
     else if (SRC && session) { if (on) { if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} } } else setTimeout(() => { if (!muted && session && !sr) runSR(SRC); }, 250); }
     if (session) setState(on ? L('لحظة…', 'One moment…') : L('بسمعك… كمّل', 'Listening… go on'));
   }
-  function hushNow() { sayTok++; try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (muted) mute(false); if (ready) el('vReply').classList.remove('talking'); }
+  let curSrc = null;
+  function hushNow() { sayTok++; try { if (curSrc) { curSrc.onended = null; curSrc.stop(); curSrc = null; } } catch (e) {} try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (muted) mute(false); if (ready) el('vReply').classList.remove('talking'); }
   // spoken audio per phrase: memory, then the phone's cache (kept between visits), then the server
   function tts(text) {
     if (ttsCache.has(text)) return ttsCache.get(text);
@@ -607,11 +630,12 @@
     const finish = () => { if (tok !== sayTok) return; el('vReply').classList.remove('talking'); if (muted) mute(false); if (after) after(); };
     if (!talk || !session || (text === lastSaid && Date.now() - lastSaidAt < 4000)) { if (after) setTimeout(after, 700); return; }
     lastSaid = text; lastSaidAt = Date.now();
-    try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+    try { if (curSrc) { curSrc.onended = null; curSrc.stop(); curSrc = null; } } catch (e) {} try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
     mute(true); el('vReply').classList.add('talking');
     const guard = setTimeout(finish, 12000);
     const done = () => { clearTimeout(guard); finish(); };
     const local = () => {
+      DG.local++;
       try {
         if (!window.speechSynthesis) return done();
         const u = new SpeechSynthesisUtterance(text); u.lang = App.lang === 'ar' ? 'ar-SA' : 'en-US'; u.rate = 1.05;
@@ -621,10 +645,21 @@
       } catch (e) { done(); }
     };
     if (!server) return local();
-    tts(text)
-      .then(u => {
+    tts(text).catch(() => { DG.ttsFail++; return null; })
+      .then(async u => {
         if (tok !== sayTok) return;
         if (!u) return local();
+        DG.ttsOk++;
+        const ac = vad && vad.ac;
+        if (ac) {
+          try {
+            if (ac.state !== 'running') await ac.resume();
+            const buf = await ac.decodeAudioData(await (await fetch(u)).arrayBuffer());
+            if (tok !== sayTok) return;
+            const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
+            src.onended = done; src.start(); curSrc = src; return;
+          } catch (e) { DG.errs.push('ac:' + String(e && e.message || e).slice(0, 40)); }
+        }
         if (!player) player = new Audio();
         player.onended = done; player.onerror = () => local();
         try { player.defaultPlaybackRate = 1.15; player.preservesPitch = true; } catch (e) {} player.src = u; try { player.playbackRate = 1.15; } catch (e) {} const pr = player.play(); if (pr && pr.catch) pr.catch(() => local());
