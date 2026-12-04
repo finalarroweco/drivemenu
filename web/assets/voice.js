@@ -276,7 +276,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v7</small>' : '');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v8</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -301,7 +301,7 @@
   function open() { prefetch(); el('vBg').classList.remove('hidden'); document.body.style.overflow = 'hidden'; paintTx(); paintSum(); paintDet(); if (!log.length && !supportsVoice()) setState(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); }
   function close() { if (session) stop(); el('vBg').classList.add('hidden'); document.body.style.overflow = ''; }
   function setState(t) { el('vState').textContent = t || (supportsVoice() ? L('اكبس على المايك واحكي طلبك', 'Tap the mic and say your order') : ''); }
-  function supportsVoice() { return !!((server && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function supportsVoice() { return !!((server && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || window.SpeechRecognition || window.webkitSpeechRecognition); }
   let lastTx = '', lastInt = '';
   function showText(fin, int) { lastTx = fin; lastInt = int; paintTx(); }
   function paintTx() {
@@ -387,51 +387,74 @@
     try { ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) { endSession(L('اسمح للمتصفح يستخدم المايك (من إعدادات الموقع) وجرّب مرة ثانية', 'Allow microphone access for this site and try again')); return; }
     if (!session) { ms.getTracks().forEach(t => t.stop()); return; }
-    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-    const ac = actx && actx.state !== 'closed' ? actx : (actx = new (window.AudioContext || window.webkitAudioContext)()), an = ac.createAnalyser(); an.fftSize = 512;
+    const ac = actx && actx.state !== 'closed' ? actx : (actx = new (window.AudioContext || window.webkitAudioContext)());
     try { if (ac.state !== 'running') await ac.resume(); } catch (e) {}
     DG.acStart = ac.state;
-    ac.createMediaStreamSource(ms).connect(an);
-    const buf = new Uint8Array(an.fftSize);
-    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false, voiced = 0, lastT = 0, floor = -1;
-    const newRec = () => { chunks = []; voiced = 0; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
-    const cut = () => {
-      if (!recr || recr.state !== 'recording') return;
-      const r = recr, got = chunks, enough = voiced >= 350; DG.segs++; r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (enough && blob.size > 3000) { DG.sent++; queue = queue.then(() => sendSegment(blob)); } else DG.dropped++; };
-      r.stop(); if (session) newRec();
+    // the raw sound is taken straight from the mic and cut into phrases here (no MediaRecorder: on iPhone it
+    // cannot be restarted quickly, so only the first phrase ever arrived). Each phrase is sent as a small WAV.
+    const src = ac.createMediaStreamSource(ms), proc = ac.createScriptProcessor(4096, 1, 1), rate = ac.sampleRate;
+    src.connect(proc); proc.connect(ac.destination);
+    const PRE = Math.ceil(0.35 * rate / 4096);
+    let seg = [], pre = [], speaking = false, lastVoice = 0, segStart = 0, voiced = 0, floor = -1, paused = false, queue = Promise.resolve(), level = 0;
+    const flush = send => {
+      const parts = seg; seg = []; const v = voiced; voiced = 0; speaking = false;
+      if (!send) return;
+      DG.segs++;
+      if (v < 300 || !parts.length) { DG.dropped++; return; }
+      DG.sent++; const blob = wav(parts, rate); queue = queue.then(() => sendSegment(blob));
     };
-    newRec(); el('vLevel').hidden = false;
+    proc.onaudioprocess = e => {
+      try {
+        const out = e.outputBuffer.getChannelData(0); out.fill(0);
+        if (!session || paused) return;
+        const x = new Float32Array(e.inputBuffer.getChannelData(0));
+        let sum = 0; for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
+        const rms = Math.sqrt(sum / x.length) * 128, now = Date.now(), dur = x.length / rate * 1000;
+        level = rms;
+        if (rms > DG.maxRms) DG.maxRms = Math.round(rms);
+        // background noise (car engine, AC, street) is measured all the time; only sound clearly above it counts as speech
+        if (floor < 0) floor = rms;
+        const thr = Math.max(4, floor * 1.8 + 3);
+        if (rms < thr) floor = floor * 0.97 + rms * 0.03; else floor = floor * 0.999 + rms * 0.001;
+        DG.floor = Math.round(floor * 10) / 10;
+        if (rms > thr) { if (!speaking) { speaking = true; segStart = now; seg = pre.slice(); } lastVoice = now; voiced += dur; }
+        if (speaking) {
+          seg.push(x);
+          if (now - lastVoice > 750) flush(true);
+          else if (now - segStart > 12000) flush(true);
+        } else { pre.push(x); if (pre.length > PRE) pre.shift(); }
+      } catch (err) { if (DG.errs.length < 5) DG.errs.push('proc:' + String(err && err.message || err).slice(0, 50)); }
+    };
+    el('vLevel').hidden = false;
+    let raf = 0; const paint = () => { el('vLevel').firstChild.style.width = (paused ? 0 : Math.min(100, level * 6)) + '%'; if (session) raf = requestAnimationFrame(paint); }; paint();
     setState(L('بسمعك… احكي طلبك براحتك، وكل صنف بينضاف لحاله', 'Listening… keep talking, each item is added as you go'));
-    const tick = () => {
-      if (paused) { el('vLevel').firstChild.style.width = '0%'; if (session) raf = requestAnimationFrame(tick); return; }
-      an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
-      const rms = Math.sqrt(sum / buf.length), now = Date.now(), dt = lastT ? Math.min(100, now - lastT) : 0; lastT = now;
-      el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
-      if (rms > DG.maxRms) DG.maxRms = Math.round(rms);
-      // background noise (car engine, AC, street) is measured all the time; only sound clearly above it counts as speech
-      if (floor < 0) floor = rms;
-      const thr = Math.max(7, floor * 1.8 + 4);
-      if (rms < thr) floor = floor * 0.985 + rms * 0.015; else floor = floor * 0.9995 + rms * 0.0005;
-      DG.floor = Math.round(floor);
-      if (rms > thr) { speaking = true; lastVoice = now; voiced += dt; }
-      if (speaking && now - lastVoice > 800 && now - segStart > 700) { speaking = false; cut(); }
-      else if (!speaking && now - segStart > 8000) { recr.onstop = null; recr.stop(); newRec(); } // drop long silence
-      else if (now - segStart > 9000) cut();
-      if (session) raf = requestAnimationFrame(tick);
-    };
-    tick();
     vad = {
       // the reply is played through the speaker: stop listening meanwhile so the mic does not hear it as an order
-      pause() { if (paused) return; paused = true; if (speaking) { speaking = false; const r = recr, got = chunks; if (r && r.state === 'recording') { r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); }; r.stop(); } } else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } },
+      pause() { if (paused) return; if (speaking && voiced >= 300) flush(true); else flush(false); paused = true; pre = []; },
       resume() {
-        if (!paused || !session) return; paused = false; speaking = false; lastT = 0;
+        if (!paused || !session) return;
         const tr = ms.getAudioTracks()[0];
         if (!tr || tr.readyState === 'ended') { DG.restarts++; const v = vad; vad = null; v.kill(); startServer(); return; }
         if (ac.state !== 'running') ac.resume().catch(() => {});
-        newRec();
+        paused = false; pre = [];
       },
-      ac, kill() { cancelAnimationFrame(raf); try { if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } } catch (e) {} ms.getTracks().forEach(t => t.stop()); },
-      stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); }, 300); el('vLevel').hidden = true; vad = null; } };
+      ac,
+      kill() { cancelAnimationFrame(raf); proc.onaudioprocess = null; try { src.disconnect(); proc.disconnect(); } catch (e) {} ms.getTracks().forEach(t => t.stop()); },
+      stop() { if (speaking) flush(true); this.kill(); el('vLevel').hidden = true; vad = null; },
+    };
+  }
+  // float samples -> 16 kHz 16-bit mono WAV
+  function wav(parts, rate) {
+    const n = parts.reduce((a, p) => a + p.length, 0), ratio = rate / 16000, m = Math.floor(n / ratio);
+    const all = new Float32Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    const b = new ArrayBuffer(44 + m * 2), v = new DataView(b), w = (off, str) => { for (let i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true);
+    for (let i = 0; i < m; i++) {
+      const a = Math.floor(i * ratio), z = Math.min(n, Math.floor((i + 1) * ratio)); let sum = 0; for (let j = a; j < z; j++) sum += all[j];
+      const val = Math.max(-1, Math.min(1, sum / Math.max(1, z - a))); v.setInt16(44 + i * 2, val < 0 ? val * 0x8000 : val * 0x7fff, true);
+    }
+    return new Blob([b], { type: 'audio/wav' });
   }
   async function sendSegment(blob, text) {
     try {

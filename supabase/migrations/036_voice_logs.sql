@@ -14,3 +14,4 @@ create table if not exists public.voice_logs (
 );
 alter table public.voice_logs enable row level security;
 create index if not exists voice_logs_created_idx on public.voice_logs (created_at desc);
+alter table public.voice_logs add column if not exists timing jsonb;

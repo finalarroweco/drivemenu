@@ -102,6 +102,7 @@ Deno.serve(async (req) => {
 
   // 1) speech -> text
   let transcript = String(body.text || "").slice(0, 600), raw = "";
+  const tm: Record<string, number> = { start: Date.now() - t0 };
   if (!transcript && body.audio) {
     const bytes = Uint8Array.from(atob(String(body.audio)), (c) => c.charCodeAt(0));
     if (bytes.length > 4_000_000) return json({ error: "TOO_LONG" }, 413);
@@ -112,14 +113,15 @@ Deno.serve(async (req) => {
     fd.append("model", STT);
     // no menu names in this prompt: on quiet audio the speech-to-text model repeats them as if they were said
     fd.append("prompt", "زبون يطلب من سيارته بلهجة عمانية. الأرقام بالأرقام.");
+    const ts = Date.now();
     const tr = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
     if (!tr.ok) return json({ error: "STT_FAILED", status: tr.status }, 502);
     transcript = String((await tr.json()).text || "").trim();
-    raw = transcript;
+    raw = transcript; tm.stt = Date.now() - ts; tm.kb = Math.round(bytes.length / 1024);
     // speech-to-text sometimes returns its own prompt back when it only heard noise
     if (/زبون يطلب|بلهجة عمانية|الأرقام بالأرقام/.test(transcript)) transcript = "";
   }
-  if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", transcript: raw || null, asked: body.asked || null, ai: { bytes: body.audio ? String(body.audio).length : 0, mime: body.mime || null }, ms: Date.now() - t0 }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
+  if (!transcript) { try { await admin.from("voice_logs").insert({ restaurant_id: r.id, kind: "empty", transcript: raw || null, asked: body.asked || null, ai: { bytes: body.audio ? String(body.audio).length : 0, mime: body.mime || null }, ms: Date.now() - t0, timing: tm }); } catch { /* ignore */ } return json({ transcript: "", actions: [], ask: null }); }
 
   // 2) text -> actions, limited to this menu
   const compact = items.map((i) => ({
@@ -148,6 +150,7 @@ Customer details - always extract every one that appears, even inside a long sen
 - car_plate: 1 to 5 digits plus optional 1-2 letters (Arabic or English), e.g. "12345 ب" or "4521 AR" or "6432 ح ر". Spoken digits become numbers. Do not confuse it with the phone.
 Return an "info" action for each detail found in "said" (also when it corrects a known one).`;
   const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, asked_for: body.asked || null, pending: body.pending || null, cart: body.cart || [], menu: compact });
+  const tl = Date.now();
   const ai = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
@@ -156,6 +159,7 @@ Return an "info" action for each detail found in "said" (also when it corrects a
   if (!ai.ok) return json({ transcript, actions: [], ask: null, error: "AI_FAILED" });
   let out: any = {};
   try { out = JSON.parse((await ai.json()).choices?.[0]?.message?.content || "{}"); } catch { out = {}; }
+  tm.llm = Date.now() - tl;
 
   // 3) keep only valid actions
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -180,6 +184,6 @@ Return an "info" action for each detail found in "said" (also when it corrects a
     else if (a?.type === "unknown" && a.said && heard(String(a.said), transcript)) actions.push({ type: "unknown", said: String(a.said).slice(0, 60) });
   }
   // keep a record of what was heard and done, to track down wrong additions
-  try { await admin.from("voice_logs").insert({ restaurant_id: r.id, transcript, previous: String(body.previous || "").slice(0, 600), asked: body.asked || null, ai: out.actions || null, actions, ms: Date.now() - t0 }); } catch { /* logging never blocks the order */ }
+  try { await admin.from("voice_logs").insert({ restaurant_id: r.id, transcript, previous: String(body.previous || "").slice(0, 600), asked: body.asked || null, ai: out.actions || null, actions, ms: Date.now() - t0, timing: tm }); } catch { /* logging never blocks the order */ }
   return json({ transcript, actions, ask: null });
 });
