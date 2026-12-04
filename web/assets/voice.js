@@ -536,9 +536,11 @@
       const need = og.find(g => g.required && g.type !== 'multi' && g.type !== 'pieces' && !(opts[g.id] || []).length);
       if (need) return { ok: false, ask: { option: App.L(need, 'name'), choices: (need.choices || []).map(c => App.L(c, 'name')) } };
       const qty = Math.max(1, Math.min(20, parseInt(a.qty) || 1));
+      const before = cartCount();
       apply0([{ type: 'add', id: it.id, qty, opts, note: String(a.note || '').slice(0, 120) }]);
-      const pick = og.find(g => g.type === 'pieces' && g.required);
-      return { ok: true, added: App.L(it, 'name'), cart: cartSummary(), missing: missingNow(), ...(pick ? { note: 'flavours are picked on screen' } : {}) };
+      // boxes whose flavours are chosen piece by piece are not added by voice: the screen shows a button to pick them
+      if (cartCount() === before) return { ok: false, error: og.some(g => g.type === 'pieces' && g.required) ? 'the customer picks the flavours of this box on the screen (button shown); tell them briefly' : 'could not add', cart: cartSummary() };
+      return { ok: true, added: App.L(it, 'name'), cart: cartSummary(), missing: missingNow() };
     }
     if (name === 'set_customer') {
       for (const f of ['name', 'phone', 'car_make', 'car_color', 'car_plate']) if (a[f]) setInfo(f, cleanField(f, String(a[f])));
