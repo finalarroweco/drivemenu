@@ -152,7 +152,7 @@
       const note = hint >= 0 ? noteText(text, rest.slice(hint)) : '';
       actions.push({ type: 'add', id: c.it.id, qty: Math.min(qty, 20), opts, note });
     });
-    if (/ (خلص|خلصت|بس هيك|هذا كل شي|هذا كلشي|هذا بس|كمل الطلب|ارسل الطلب|ارسل|راجع الطلب|thats all|that is all|done|checkout|send the order) /.test(' ' + norm(text) + ' ')) actions.push({ type: 'checkout' });
+    if (/ (خلص|خلصت|خلاص|بس كذا|بس كذا|لا شكرا|no thanks|thats it|بس هيك|هذا كل شي|هذا كلشي|هذا بس|كمل الطلب|ارسل الطلب|ارسل|راجع الطلب|thats all|that is all|done|checkout|send the order) /.test(' ' + norm(text) + ' ')) actions.push({ type: 'checkout' });
     return { actions };
   }
   function matchChoice(g, toks, from, to, many) {
@@ -226,11 +226,19 @@
   .vs-f{border-top:1px solid var(--line);padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
   .vs-f .sum{flex:1}.vs-f .sum b{display:block;font-size:1.05rem}.vs-f .sum small{color:var(--muted)}
   .vfly{position:fixed;z-index:70;pointer-events:none;background:var(--brand);color:#fff;font-weight:800;border-radius:999px;padding:6px 12px;font-size:.9rem;transition:transform .6s cubic-bezier(.5,-0.3,.6,1),opacity .6s}
+  .vreply{display:flex;gap:10px;align-items:flex-start;margin:10px 0 4px;padding:12px 14px;border-radius:16px;background:#FFF4EE;border:1px solid #F7C9B4;font-weight:800;line-height:1.6;animation:vpop .3s ease-out}
+  .vreply[hidden]{display:none}.vreply i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center}.vreply i svg{width:16px;height:16px}
+  .vreply.talking i{animation:vtalk 1s ease-in-out infinite}@keyframes vtalk{50%{transform:scale(1.15)}}
+  .vs-h .vh{display:flex;gap:6px;align-items:center}
+  .vspk{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 10px;display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:.82rem;font-weight:700;color:var(--muted);cursor:pointer}.vspk svg{width:16px;height:16px}.vspk.on{color:var(--brand);border-color:#F7C9B4;background:#FFF4EE}
   .cartbar.bump .btn{animation:vbump .4s}@keyframes vbump{50%{transform:scale(1.06)}}
   `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const STOP = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
   let ready = false, server = null, listening = false, pending = null, log = [], rec = null, sr = null, finalText = '', stream = null, levelRaf = 0;
+  const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  const SPK0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>';
+  let talk = true; try { talk = localStorage.getItem('dm-voice-talk') !== '0'; } catch (e) {}
   const VURL = () => (window.APP_CONFIG && APP_CONFIG.SUPABASE_URL) + '/functions/v1/voice-order';
   const el = id => document.getElementById(id);
 
@@ -240,10 +248,11 @@
     document.body.insertAdjacentHTML('beforeend', `
       <button class="vbtn hidden" id="vBtn"><i>${MIC}</i><span id="vBtnT"></span></button>
       <div class="vbg hidden" id="vBg"><div class="vs" role="dialog" aria-modal="true">
-        <div class="vs-h"><b id="vTitle"></b><button class="ibtn" id="vClose" aria-label="close">✕</button></div>
+        <div class="vs-h"><b id="vTitle"></b><div class="vh"><button class="vspk" id="vSpk" type="button"></button><button class="ibtn" id="vClose" aria-label="close">✕</button></div></div>
         <div class="vs-b">
           <button class="vmic" id="vMic" aria-label="mic">${MIC}</button>
           <div class="vstate" id="vState"></div><div class="vlevel" id="vLevel" hidden><i></i></div>
+          <div class="vreply" id="vReply" hidden><i>${SPK}</i><span id="vReplyT"></span></div>
           <div class="vtx" id="vTx"></div>
           <div id="vAsk"></div>
           <div class="vdet" id="vDet"></div>
@@ -255,6 +264,7 @@
       </div></div>`);
     el('vBtn').onclick = open;
     el('vClose').onclick = close;
+    el('vSpk').onclick = () => { talk = !talk; try { localStorage.setItem('dm-voice-talk', talk ? '1' : '0'); } catch (e) {} if (!talk) hushNow(); paintSpk(); };
     el('vBg').onclick = e => { if (e.target === el('vBg')) close(); };
     el('vMic').onclick = () => (session ? stop() : start());
     el('vType').onsubmit = e => { e.preventDefault(); const v = el('vIn').value.trim(); if (!v) return; el('vIn').value = ''; showText(v, ''); if (server) sendSegment(null, v); else handleText(v); };
@@ -270,6 +280,7 @@
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
     el('vReview').textContent = L('راجع الطلب', 'Review order');
+    paintSpk();
     if (!listening) setState('');
     paintTx(); paintSum();
   }
@@ -307,18 +318,19 @@
   // ---------- listening (one tap = an open conversation until stop / close) ----------
   // browser engine: the phone's speech recognition, restarted automatically after every pause.
   // server engine: the mic stays open; each phrase (cut at a short silence) is sent on its own while the customer keeps talking.
-  let session = false, srLang = '', finals = [], restartT = 0, errCount = 0;
+  let session = false, srLang = '', finals = [], restartT = 0, errCount = 0, SRC = null;
   function uiOn(on) { el('vMic').classList.toggle('on', on); el('vMic').innerHTML = on ? STOP : MIC; }
   async function start() {
-    session = true; finals = []; errCount = 0; showText('', ''); uiOn(true); listening = true;
-    if (server) return startServer();
+    session = true; finals = []; errCount = 0; showText('', ''); uiOn(true); listening = true; askCount = {}; asked = null;
+    unlockAudio();
+    if (server) { await startServer(); if (session) greet(); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { endSession(L('الصوت مش مدعوم على هالمتصفح، اكتب طلبك تحت', 'Voice is not supported in this browser, type your order below')); return; }
-    srLang = App.lang === 'ar' ? 'ar-OM' : 'en-US';
-    runSR(SR);
+    srLang = App.lang === 'ar' ? 'ar-OM' : 'en-US'; SRC = SR;
+    runSR(SR); greet();
   }
   function runSR(SR) {
-    if (!session) return;
+    if (!session || muted) return;
     sr = new SR(); sr.lang = srLang; sr.interimResults = true; sr.continuous = !/iPhone|iPad|iPod/.test(navigator.userAgent); sr.maxAlternatives = 1;
     sr.onstart = () => setState(L('بسمعك… احكي طلبك براحتك، وكل صنف بينضاف لحاله', 'Listening… keep talking, each item is added as you go'));
     sr.onresult = e => {
@@ -337,7 +349,7 @@
       if (e.error === 'no-speech' || e.error === 'aborted') return;
       errCount++; if (errCount > 3) endSession(L('الصوت ما اشتغل على هالجهاز (' + e.error + ')، اكتب طلبك تحت', 'Voice did not work on this device (' + e.error + '), type your order below'));
     };
-    sr.onend = () => { if (session) { clearTimeout(restartT); restartT = setTimeout(() => runSR(SR), 250); } };
+    sr.onend = () => { if (session && !muted) { clearTimeout(restartT); restartT = setTimeout(() => runSR(SR), 250); } };
     try { sr.start(); } catch (e) { errCount++; if (errCount > 3) endSession(L('ما قدرت أشغّل المايك', 'Could not start the microphone')); else restartT = setTimeout(() => runSR(SR), 400); }
   }
   // Android repeats earlier words inside later results; only the new part of each phrase is used
@@ -348,7 +360,7 @@
     finals.push(t); handleText(t);
   }
   function endSession(msg) {
-    session = false; listening = false; clearTimeout(restartT); uiOn(false);
+    session = false; listening = false; clearTimeout(restartT); uiOn(false); hushNow();
     if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} }
     if (vad) vad.stop();
     setState(msg || '');
@@ -367,7 +379,7 @@
     try { await ac.resume(); } catch (e) {}
     ac.createMediaStreamSource(ms).connect(an);
     const buf = new Uint8Array(an.fftSize);
-    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve();
+    let recr = null, chunks = [], speaking = false, lastVoice = 0, segStart = 0, raf = 0, queue = Promise.resolve(), paused = false;
     const newRec = () => { chunks = []; recr = new MediaRecorder(ms, mime ? { mimeType: mime } : undefined); recr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); recr.start(); segStart = Date.now(); };
     const cut = () => {
       if (!recr || recr.state !== 'recording') return;
@@ -377,6 +389,7 @@
     newRec(); el('vLevel').hidden = false;
     setState(L('بسمعك… احكي طلبك براحتك، وكل صنف بينضاف لحاله', 'Listening… keep talking, each item is added as you go'));
     const tick = () => {
+      if (paused) { el('vLevel').firstChild.style.width = '0%'; if (session) raf = requestAnimationFrame(tick); return; }
       an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
       const rms = Math.sqrt(sum / buf.length), now = Date.now();
       el('vLevel').firstChild.style.width = Math.min(100, rms * 6) + '%';
@@ -387,13 +400,17 @@
       if (session) raf = requestAnimationFrame(tick);
     };
     tick();
-    vad = { stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
+    vad = {
+      // the reply is played through the speaker: stop listening meanwhile so the mic does not hear it as an order
+      pause() { if (paused) return; paused = true; if (speaking) { speaking = false; const r = recr, got = chunks; if (r && r.state === 'recording') { r.onstop = () => { const blob = new Blob(got, { type: r.mimeType || 'audio/webm' }); if (blob.size > 3000) queue = queue.then(() => sendSegment(blob)); }; r.stop(); } } else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } },
+      resume() { if (!paused || !session) return; paused = false; speaking = false; newRec(); },
+      stop() { cancelAnimationFrame(raf); if (speaking) cut(); else if (recr && recr.state === 'recording') { recr.onstop = null; recr.stop(); } setTimeout(() => { ms.getTracks().forEach(t => t.stop()); ac.close(); }, 300); el('vLevel').hidden = true; vad = null; } };
   }
   async function sendSegment(blob, text) {
     try {
       const b64 = blob ? await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); }) : null;
       if (text) setState(L('لحظة… عم أفهم طلبك', 'One moment… understanding your order'));
-      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, text: text || undefined, mime: blob ? blob.type : undefined, previous: finals.slice(-3).join(' '), details: details(), lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
+      const r = await fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, audio: b64, text: text || undefined, mime: blob ? blob.type : undefined, previous: finals.slice(-3).join(' '), details: details(), asked: asked || undefined, lang: App.lang, pending: pending ? { item_id: pending.item.id, group_id: pending.groupId } : null, cart: cartLines().map(l => ({ id: l.item.id, qty: l.qty })) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'failed');
       if (j.transcript && !text) { finals.push(j.transcript); showText(finals.join(' '), ''); }
@@ -402,28 +419,32 @@
       const said = j.transcript || text || '';
       if (said) { const prev = finals.slice(-2, -1).join(' '); const loc = parse((prev ? prev + ' ' : '') + said, [], null).actions.filter(a => a.type === 'info'); for (const a of loc) if (!acts.some(b => b.type === 'info' && b.field === a.field) && !(draft && draft[a.field])) acts.push(a); }
       if (j.transcript && !acts.some(a => a.type === 'checkout') && parse(j.transcript, [], null).actions.some(a => a.type === 'checkout')) acts.push({ type: 'checkout' });
-      if (acts.length) apply(acts); else if (j.transcript) handleText(j.transcript);
+      if (acts.length) apply(acts); else if (said && answerAsked(said)) {} else if (j.transcript) handleText(j.transcript);
     } catch (e) { if (text) handleText(text); else setState(L('صار خطأ بالاتصال، كمّل حكي أو اكتب طلبك', 'Connection problem, keep talking or type your order')); }
   }
 
   // ---------- applying what was understood ----------
   function handleText(text) {
     const r = parse(text, items, pending);
+    if (!r.actions.length && answerAsked(text)) return;
+    if (!r.actions.length && askedMore && /^(لا|لاء|no|nope|بس|لا بس)( شكرا| thanks)?$/.test(norm(text).trim())) { apply([{ type: 'checkout' }]); return; }
     if (!r.actions.length) { addLog('warn', L('ما فهمت أي صنف', 'No item recognised'), L('جرّب تقول اسم الصنف متل ما هو بالمنيو', 'Try saying the item name as it is on the menu')); return; }
     apply(r.actions);
   }
   function apply(actions) {
+    turn = { added: [], info: [], unknown: [], checkout: false };
     for (const a of actions) {
       if (a.type === 'clear') { cart = {}; saveCart(); addLog('info', L('فضّيت السلة', 'Cart cleared')); continue; }
       if (a.type === 'answer' && pending) { const p = pending; pending = null; el('vAsk').innerHTML = ''; setState(''); p.opts[p.groupId] = [a.choice]; addItem(p.item, p.qty, p.opts, p.note); continue; }
       if (a.type === 'info') { setInfo(a.field, a.value); continue; }
-      if (a.type === 'unknown') { addLog('warn', '«' + a.said + '»', L('مش موجود بالمنيو', 'is not on the menu')); continue; }
-      if (a.type === 'checkout') { setTimeout(() => { if (!pending && cartCount()) { close(); openSheet(); } }, 900); continue; }
+      if (a.type === 'unknown') { turn.unknown.push(a.said); addLog('warn', '«' + a.said + '»', L('مش موجود بالمنيو', 'is not on the menu')); continue; }
+      if (a.type === 'checkout') { turn.checkout = true; continue; }
       const it = items.find(i => i.id === (a.id || a.item_id)); if (!it) continue;
       if (a.type === 'remove') { let n = 0; for (const k in cart) if (cart[k].id === it.id) { n += cart[k].qty; delete cart[k]; } saveCart(); addLog('info', L('شلت ', 'Removed ') + App.L(it, 'name'), n ? '' : L('ما كان بالسلة', 'was not in the cart')); continue; }
       if (a.type === 'add') addItem(it, a.qty || 1, cleanOpts(it, a.opts || a.options || {}), a.note || '');
     }
     refresh(); paintSum(); sync();
+    respond(turn);
   }
   function cleanOpts(it, o) { const out = {}; for (const g of it.options || []) { const v = (o[g.id] || []).filter(cid => (g.choices || []).some(c => c.id === cid)); if (v.length) out[g.id] = g.type === 'single' || !g.type ? [v[0]] : v; } return out; }
   function addItem(it, qty, opts, note) {
@@ -437,6 +458,7 @@
     const optTxt = (it.options || []).flatMap(g => (opts[g.id] || []).map(cid => { const c = (g.choices || []).find(x => x.id === cid); return c ? App.L(c, 'name') : ''; })).filter(Boolean);
     addLog('ok', `${App.L(it, 'name')}${qty > 1 ? ' ×' + qty : ''}`, [optTxt.join('، '), note].filter(Boolean).join(' · '), { key, qty });
     fly(App.L(it, 'name'));
+    if (turn) turn.added.push((qty > 1 ? (App.lang === 'ar' ? (['', '', 'اثنين', 'ثلاثة', 'أربعة', 'خمسة', 'ستة'][qty] || qty) : qty) + ' ' : '') + App.L(it, 'name'));
   }
   function askChoice(it, qty, opts, note, g) {
     pending = { item: it, qty, opts, note, groupId: g.id };
@@ -461,6 +483,8 @@
     const inp = document.querySelector(`#carForm [name="${field}"]`); if (inp) inp.value = value;
     const label = { name: L('الاسم', 'Name'), phone: L('الجوال', 'Mobile'), car_plate: L('رقم السيارة', 'Plate'), car_make: L('السيارة', 'Car'), car_color: L('اللون', 'Colour') }[field] || field;
     addLog('info', `${label}: ${value}`, L('انحفظ لصفحة الطلب', 'saved for checkout'));
+    if (turn) turn.info.push(field);
+    if (asked === field) asked = null;
     paintDet();
   }
   function addLog(kind, title, sub, undo) { log.unshift({ kind, title, sub, undo }); renderLog(); }
@@ -482,5 +506,102 @@
     const cb = document.getElementById('cartbar'); if (cb) { cb.classList.remove('bump'); void cb.offsetWidth; cb.classList.add('bump'); }
   }
 
-  window.Voice = { init, sync, handleText, apply, _state: () => ({ pending, log, server }) };
+  // ---------- talking back: confirm what was added and ask for what is still missing ----------
+  let askedMore = false, turn = null, asked = null, askCount = {}, muted = false, sayTok = 0, player = null, lastSaid = '', lastSaidAt = 0;
+  const ttsCache = new Map();
+  const REQ = () => (mode === 'car' ? ['phone', 'car_plate'] : mode === 'table' ? [] : ['phone']);
+  const ORDER = () => (mode === 'car' ? ['name', 'phone', 'car_make', 'car_color', 'car_plate'] : mode === 'table' ? [] : ['name', 'phone']);
+  const Q = k => ({
+    name: L('شو اسمك الكريم؟', 'What is your name?'),
+    phone: L('شو رقم جوالك؟', 'What is your mobile number?'),
+    car_make: L('شو نوع سيارتك ولونها؟', 'What car do you drive, and what colour?'),
+    car_color: L('وشو لون السيارة؟', 'And what colour is the car?'),
+    car_plate: L('شو رقم اللوحة؟', 'What is the plate number?'),
+  })[k];
+  function missing(list) { const d = details(); return list.filter(k => !d[k]); }
+  function joinNames(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join('، ') + L(' و', ' and ') + a[a.length - 1]; }
+  function greet() { if (!log.length && !cartCount()) say(L('أهلاً وسهلاً! شو تحب تطلب؟', 'Welcome! What would you like to order?')); }
+  function respond(t) {
+    if (!t) return; turn = null; askedMore = false;
+    const parts = [];
+    if (t.added.length) parts.push(L('تمام، ضفت ', 'Done, added ') + joinNames(t.added) + '.');
+    else if (t.info.length) parts.push(L('تمام.', 'Got it.'));
+    if (t.unknown.length) parts.push(L(`«${t.unknown[0]}» مش موجود بالمنيو.`, `"${t.unknown[0]}" is not on the menu.`));
+    if (pending) { const g = (pending.item.options || []).find(x => x.id === pending.groupId); parts.push(`${App.L(pending.item, 'name')}: ${g ? App.L(g, 'name') : L('اختار', 'choose')}؟`); return say(parts.join(' ')); }
+    if (!cartCount()) { if (parts.length) parts.push(L('شو تحب تطلب؟', 'What would you like?')); return parts.length && say(parts.join(' ')); }
+    const need = missing(REQ());
+    if (t.checkout && !need.length) { asked = null; parts.push(L('ممتاز، راجع طلبك وأرسله.', 'Great, review your order and send it.')); say(parts.join(' '), () => { if (!pending && cartCount()) { close(); openSheet(); } }); return; }
+    // ask each missing detail at most twice, required ones first when the customer wants to finish
+    const order = t.checkout ? [...need, ...missing(ORDER()).filter(k => !need.includes(k))] : missing(ORDER());
+    const k = order.find(x => (askCount[x] || 0) < 2) || (t.checkout ? need[0] : null);
+    if (k) { asked = k; askCount[k] = (askCount[k] || 0) + 1; parts.push(Q(k)); }
+    else { asked = null; askedMore = true; parts.push(L('تبي شي ثاني؟ ولا خلصت؟', 'Anything else, or are you done?')); }
+    say(parts.join(' '));
+  }
+  // a short reply to a question the app asked ("أحمد", "91234567", "بيضاء") is taken as that detail
+  function answerAsked(text) {
+    if (!asked) return false;
+    let v = String(text || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[.،,!؟?]/g, ' ').trim();
+    if (!v || v.split(/\s+/).length > 6) return false;
+    if (/^(اه|آه|ايوه|ايوا|نعم|لا|تمام|اوكي|خلاص|طيب|yes|no|ok|okay)$/i.test(v)) return false;
+    if (asked === 'phone') { let d = v.replace(/\D/g, ''); if (d.startsWith('00968')) d = d.slice(5); else if (d.startsWith('968') && d.length === 11) d = d.slice(3); if (d.length < 7) return false; v = d; }
+    else if (asked === 'car_plate') { const m = v.match(/(\d{1,5})\s*([A-Za-zء-ي](?:\s?[A-Za-zء-ي])?)?/); if (!m) return false; v = m[1] + (m[2] ? ' ' + m[2].toUpperCase() : ''); }
+    else v = v.replace(/^(اسمي|انا|أنا|لونها|لونه|سيارتي|نوعها|my name is|it'?s|its)\s+/i, '').trim();
+    if (!v) return false;
+    turn = { added: [], info: [], unknown: [], checkout: false };
+    setInfo(asked, v); respond(turn); return true;
+  }
+  function paintSpk() { if (!ready) return; const b = el('vSpk'); b.classList.toggle('on', talk); b.innerHTML = (talk ? SPK : SPK0) + `<span>${talk ? L('الرد بصوت', 'Voice replies') : L('بدون صوت', 'Muted')}</span>`; }
+  function showReply(t, on) { el('vReply').hidden = !t; el('vReplyT').textContent = t || ''; el('vReply').classList.toggle('talking', !!on); }
+  // phones only play sound started by a tap: prime one audio element (and speech synthesis) on the mic tap and reuse it
+  function unlockAudio() {
+    try {
+      if (!player) { player = new Audio(); player.setAttribute('playsinline', ''); }
+      const sr = 8000, n = 400, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+      player.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); player.play().catch(() => {});
+    } catch (e) {}
+    try { if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch (e) {}
+  }
+  function mute(on) {
+    muted = on;
+    if (vad) on ? vad.pause() : setTimeout(() => { if (!muted && vad) vad.resume(); }, 250);
+    else if (SRC && session) { if (on) { if (sr) { const s = sr; sr = null; try { s.onend = null; s.abort(); } catch (e) {} } } else setTimeout(() => { if (!muted && session && !sr) runSR(SRC); }, 250); }
+    if (session) setState(on ? L('لحظة…', 'One moment…') : L('بسمعك… كمّل', 'Listening… go on'));
+  }
+  function hushNow() { sayTok++; try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (muted) mute(false); if (ready) el('vReply').classList.remove('talking'); }
+  function say(text, after) {
+    if (!text) return;
+    showReply(text, false);
+    const tok = ++sayTok;
+    const finish = () => { if (tok !== sayTok) return; el('vReply').classList.remove('talking'); if (muted) mute(false); if (after) after(); };
+    if (!talk || !session || (text === lastSaid && Date.now() - lastSaidAt < 4000)) { if (after) setTimeout(after, 700); return; }
+    lastSaid = text; lastSaidAt = Date.now();
+    try { if (player) player.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+    mute(true); el('vReply').classList.add('talking');
+    const guard = setTimeout(finish, 12000);
+    const done = () => { clearTimeout(guard); finish(); };
+    const local = () => {
+      try {
+        if (!window.speechSynthesis) return done();
+        const u = new SpeechSynthesisUtterance(text); u.lang = App.lang === 'ar' ? 'ar-SA' : 'en-US'; u.rate = 1.05;
+        const vs = speechSynthesis.getVoices(), vo = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(App.lang === 'ar' ? 'ar' : 'en'));
+        if (App.lang === 'ar' && vs.length && !vo) return done(); if (vo) u.voice = vo;
+        u.onend = done; u.onerror = done; speechSynthesis.speak(u);
+      } catch (e) { done(); }
+    };
+    if (!server) return local();
+    const cached = ttsCache.get(text);
+    (cached ? Promise.resolve(cached) : fetch(VURL(), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APP_CONFIG.SUPABASE_KEY }, body: JSON.stringify({ slug: R.slug, say: text, lang: App.lang }) })
+      .then(r => (r.ok && (r.headers.get('content-type') || '').includes('audio') ? r.blob() : null)).then(b => { if (!b) return null; const u = URL.createObjectURL(b); if (ttsCache.size < 30) ttsCache.set(text, u); return u; }))
+      .then(u => {
+        if (tok !== sayTok) return;
+        if (!u) return local();
+        if (!player) player = new Audio();
+        player.onended = done; player.onerror = () => local();
+        player.src = u; const pr = player.play(); if (pr && pr.catch) pr.catch(() => local());
+      }).catch(() => local());
+  }
+
+  window.Voice = { init, sync, handleText, apply, _state: () => ({ pending, log, server, asked, askCount, muted, reply: el('vReplyT') && el('vReplyT').textContent }) };
 })();

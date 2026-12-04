@@ -1,8 +1,9 @@
 // Voice ordering: turns what the customer said into cart actions for the menu page.
 // GET  -> { server: true|false }  (true when an OpenAI key is set; otherwise the page uses the phone's own speech recognition)
-// POST { slug, audio (base64), mime, lang, previous, details, pending, cart } or { slug, text, ... }
+// POST { slug, audio (base64), mime, lang, previous, details, asked, pending, cart } or { slug, text, ... }
+// POST { slug, say, lang } -> audio/mpeg of the app's spoken reply
 //   -> { transcript, actions: [{type:'add', id, qty, opts, note} | {type:'remove', id} | {type:'info', field, value} | {type:'checkout'} | {type:'unknown', said}], ask }
-// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-transcribe).
+// Secrets: OPENAI_API_KEY (required for server mode), VOICE_MODEL (default gpt-4.1-mini), VOICE_STT_MODEL (default gpt-4o-transcribe), VOICE_TTS_MODEL (default gpt-4o-mini-tts), VOICE_TTS_VOICE (default coral).
 // The audio is never stored. Every id the AI returns is checked against the restaurant's real menu.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -18,6 +19,8 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const KEY = Deno.env.get("OPENAI_API_KEY") || "";
 const MODEL = Deno.env.get("VOICE_MODEL") || "gpt-4.1-mini";
 const STT = Deno.env.get("VOICE_STT_MODEL") || "gpt-4o-transcribe";
+const TTS = Deno.env.get("VOICE_TTS_MODEL") || "gpt-4o-mini-tts";
+const VOICE = Deno.env.get("VOICE_TTS_VOICE") || "coral";
 
 // simple per-instance limit: 40 requests / 5 minutes per caller
 const hits = new Map<string, number[]>();
@@ -61,6 +64,24 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "BAD_REQUEST" }, 400); }
   const { data: r } = await admin.from("restaurants").select("id, slug, name_en, is_open, is_suspended").eq("slug", String(body.slug || "")).maybeSingle();
   if (!r || r.is_suspended) return json({ error: "NOT_FOUND" }, 404);
+
+  // spoken reply: the app's short confirmation or question, read out in a friendly Gulf voice
+  if (body.say) {
+    const text = String(body.say).slice(0, 220);
+    const ar = body.lang !== "en";
+    const sp = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: TTS, voice: VOICE, input: text, response_format: "mp3",
+        instructions: ar
+          ? "تحدث بلهجة خليجية عُمانية ودودة مثل كاشير مقهى مرحّب، بسرعة طبيعية ونبرة واضحة وقصيرة. Speak Gulf (Omani) Arabic, warm and quick, like a friendly cafe cashier."
+          : "Warm, quick, friendly cafe cashier.",
+      }),
+    });
+    if (!sp.ok) return json({ error: "TTS_FAILED", status: sp.status }, 502);
+    return new Response(sp.body, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+  }
   const { data: menu } = await admin.from("menu_items").select("id, name_ar, name_en, is_available, options").eq("restaurant_id", r.id);
   const items = (menu || []) as Item[];
 
@@ -97,6 +118,7 @@ Action types:
 Rules: use ONLY ids from the menu below; never invent items or choices. NEVER replace a requested item with a different one (if they ask for Americano and there is no Americano, return "unknown", do not add Karak or anything else). Only match when the menu item is clearly the same drink/food (spelling, Arabic/English, hot/iced wording can differ). Pick the item whose name best matches what was said (e.g. "امريكانو" is the plain Americano, not the iced one unless "آيس/بارد" is said).
 Put modifiers that are not menu options (sugar, no ice, extra hot...) in "note". Quantity words: واحد=1, اثنين/ثنتين/كوبين=2, ثلاثة=3, etc. A number followed by قطع/قطعة/حبة refers to a pieces/size choice, not the quantity.
 If a required single-choice option was not said, add the item with that group left out of "opts" (the app will ask). Never fill "pieces" groups.
+If "asked_for" is set, the app has just asked the customer for that detail out loud: a short bare answer (a name, a number, a colour, a car) is that field, e.g. asked_for car_plate + said "٣٤٥٦ م" -> car_plate "3456 م"; asked_for name + said "محمد" -> name "محمد".
 If the customer answers a pending question (given below) with just a choice, return {"type":"add"} for that pending item with the chosen option.
 The customer talks continuously and the app sends one phrase at a time: "said" is the NEW phrase; "previous" is what they said just before and was ALREADY handled, so never repeat its items. Use "previous" and "known_details" only to understand fragments: e.g. previous "سيارتي لاندكروزر" + said "بيضاء رقمها 12345 ب" -> car_color أبيض and car_plate "12345 ب"; a bare colour right after talking about the car is car_color; a bare 8-digit number starting with 7 or 9 is the phone.
 Customer details - always extract every one that appears, even inside a long sentence:
@@ -106,7 +128,7 @@ Customer details - always extract every one that appears, even inside a long sen
 - car_color: one colour word in Arabic (أبيض، أسود، فضي، رمادي، أحمر، أزرق، كحلي، أخضر، بني، ذهبي، بيج، عنابي...); convert English colours to Arabic.
 - car_plate: 1 to 5 digits plus optional 1-2 letters (Arabic or English), e.g. "12345 ب" or "4521 AR" or "6432 ح ر". Spoken digits become numbers. Do not confuse it with the phone.
 Return an "info" action for each detail found in "said" (also when it corrects a known one).`;
-  const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, pending: body.pending || null, cart: body.cart || [], menu: compact });
+  const user = JSON.stringify({ said: transcript, previous: String(body.previous || "").slice(0, 600), known_details: body.details || {}, asked_for: body.asked || null, pending: body.pending || null, cart: body.cart || [], menu: compact });
   const ai = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
