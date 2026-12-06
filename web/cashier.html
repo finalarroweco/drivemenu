@@ -64,6 +64,14 @@
   <button class="langsw" data-lang-toggle aria-label="Language"></button>
 </div></header>
 
+<button id="soundGate" class="hidden" type="button" style="position:fixed;inset:0;z-index:80;border:0;background:rgba(28,26,23,.55);display:grid;place-items:center;font:inherit;cursor:pointer;padding:20px">
+  <span style="background:#fff;border-radius:24px;padding:28px 30px;max-width:420px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)">
+    <span style="display:block;font-size:46px">🔔</span>
+    <b id="gateT" style="display:block;font-size:1.35rem;margin:6px 0 6px;color:var(--ink)"></b>
+    <span id="gateD" style="display:block;color:var(--muted);line-height:1.7"></span>
+    <span id="gateB" class="btn" style="margin-top:16px;display:inline-flex"></span>
+  </span>
+</button>
 <div id="ringBar" class="hidden" style="position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;animation:ringpulse 1s ease-in-out infinite">
   <span>🔔 <b></b></span><button class="btn sm" id="btnQuiet" style="background:#fff;color:var(--brand);border:0"></button></div>
 <main class="board">
@@ -83,7 +91,7 @@
 <script src="/assets/ticket.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
-let R = null, orders = [], adj = {}, seen = new Set(), soundOn = false, audioCtx = null, channel = null, firstLoad = true;
+let R = null, orders = [], adj = {}, seen = new Set(), soundOn = localStorage.getItem('dm-sound') !== 'off', audioCtx = null, channel = null, firstLoad = true;
 
 // keep ringing while any new order is waiting to be accepted (orders scheduled for later don't ring)
 let quietUntil = 0;
@@ -92,23 +100,48 @@ function ring() {
   const w = waiting(), bar = document.getElementById('ringBar');
   if (bar) bar.classList.toggle('hidden', !w.length);
   if (!w.length) { quietUntil = 0; return; }
-  if (bar) bar.querySelector('b').textContent = (App.lang === 'ar' ? 'طلب جديد بانتظار القبول' : 'New order waiting to be accepted') + ' · #' + w.map(o => o.order_number).join(', #') + (soundOn ? '' : (App.lang === 'ar' ? ' · اكبس 🔔 لتشغيل الصوت' : ' · tap 🔔 to turn sound on'));
+  if (bar) bar.querySelector('b').textContent = (App.lang === 'ar' ? 'طلب جديد بانتظار القبول' : 'New order waiting to be accepted') + ' · #' + w.map(o => o.order_number).join(', #') + (soundOn && soundReady() ? '' : (App.lang === 'ar' ? ' · اكبس 🔔 لتشغيل الصوت' : ' · tap 🔔 to turn sound on'));
   if (Date.now() < quietUntil) return;
   beep(); if (navigator.vibrate) navigator.vibrate(300);
 }
 function beep() {
-  if (!soundOn || !audioCtx) return;
+  if (!soundOn) return;
+  if (!soundReady()) { armSound(); if (!soundReady()) return; }
   [0, .18, .36].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'triangle'; o.frequency.value = d === .18 ? 1175 : 880;
     o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.35, audioCtx.currentTime + d);
     g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + d + .16); o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + .17); });
 }
-$('btnSound').onclick = () => {
-  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume();
-  soundOn = true; beep(); $('btnSound').innerHTML = '🔔 ' + t('sound_enabled'); $('btnSound').classList.add('ok');
+// Alerts are on from the moment the screen opens. Browsers only let a page make sound after someone touches it,
+// so if the browser holds the sound back, the FIRST tap, click or key anywhere on the screen switches it on.
+function soundReady() { return !!audioCtx && audioCtx.state === 'running'; }
+function armSound() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.then) p.then(paintSound, () => {}); }
+}
+function paintSound() {
+  const on = soundOn && soundReady();
+  $('btnSound').innerHTML = (soundOn ? '🔔 ' : '🔕 ') + (on ? t('sound_enabled') : soundOn ? LX('اضغط لتشغيل الصوت', 'Tap to turn on sound') : LX('الصوت مقفول', 'Sound off'));
+  $('btnSound').classList.toggle('ok', on);
+  $('soundGate').classList.toggle('hidden', !soundOn || soundReady());
+}
+let askedNotify = false;
+function unlockSound() {
+  if (!soundOn) return;
+  armSound();
+  setTimeout(() => { paintSound(); if (soundReady()) beep(); }, 60);
   PWA.keepAwake();
-  PWA.askNotify().then(ok => { if (!ok && 'Notification' in window && Notification.permission === 'denied') App.toast(t('notif_blocked'), 'bad'); });
+  if (!askedNotify) { askedNotify = true; PWA.askNotify().then(ok => { if (!ok && 'Notification' in window && Notification.permission === 'denied') App.toast(t('notif_blocked'), 'bad'); }); }
+}
+['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (soundOn && !soundReady()) unlockSound(); }, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && soundOn) { armSound(); setTimeout(paintSound, 100); } });
+$('btnSound').onclick = () => {
+  if (soundOn && soundReady()) { soundOn = false; localStorage.setItem('dm-sound', 'off'); paintSound(); return; }
+  soundOn = true; localStorage.removeItem('dm-sound'); unlockSound();
 };
+$('soundGate').onclick = () => unlockSound();
+armSound(); setTimeout(paintSound, 150);
 PWA.bindButton($('btnInstall'));
+$('gateT').textContent = LX('تنبيهات الطلبات الجديدة', 'New order alerts'); $('gateD').textContent = LX('المتصفح يحتاج لمسة وحدة ليشغّل الصوت. اضغط في أي مكان وتبدأ التنبيهات.', 'The browser needs one tap before it can play sound. Tap anywhere and alerts start.'); $('gateB').textContent = LX('تشغيل التنبيهات', 'Turn on alerts');
 $('btnQuiet').textContent = App.lang === 'ar' ? '🔕 اسكت دقيقة' : '🔕 Quiet 1 min';
 $('btnQuiet').onclick = () => { quietUntil = Date.now() + 60000; };
 
@@ -176,7 +209,7 @@ function whenLabel(iso) {
 }
 function dur(min) { const h = Math.floor(min / 60), m = min % 60; return (h ? h + ' ' + t('hours_short') + ' ' : '') + (m || !h ? m + ' ' + t('min_short') : ''); }
 function baseMin(o) { const l = App.minutesLeft(o.estimated_ready_at); return o.scheduled_for && l != null ? Math.max(5, l) : (o.estimated_minutes ?? 10); }
-const LX = (a, b) => (App.lang === 'ar' ? a : b);
+function LX(a, b) { return App.lang === 'ar' ? a : b; }
 function srcLine(o) {
   const ty = o.order_type || 'car';
   if (ty === 'table') return `<div class="row wrap" style="gap:8px;align-items:center"><span class="srcb tb">🍽 ${LX('طاولة', 'Table')}</span><span class="plate" style="font-size:1.25rem">${esc(o.table_label || '')}</span></div>`;
