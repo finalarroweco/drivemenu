@@ -89,6 +89,10 @@ function choiceHeard(c, heardTexts) {
   const n = [...vtoks(c.name_ar || ''), ...vtoks(c.name_en || '')].filter(b => b[0] !== '~');
   return n.some(b => t.some(w => near(w, b)));
 }
+const DROPW = /(^| )(شيل|اشيل|شيلي|الغي|الغ|امسح|بدون|نسيت|remove|cancel)( |$)/;
+const dropsIt = (it, h) => DROPW.test(rTok(h).join(' ')) && mentions(it, h);
+// a quantity above 1 must come from a number said with the item (Latin-letter transcripts cannot be checked, so they pass)
+const qtySaid = (it, heardTexts) => { const ar = heardTexts.filter(h => /[\u0600-\u06FF]/.test(h)); if (!ar.length || ar.length < heardTexts.length) return true; return ar.some(h => mentions(it, h) && rTok(h).some(w => qOf(w) > 1)); };
 const mentions = (it, h) => { const names = own(it).flat().filter(b => b[0] !== '~'); return rTok(h).some(w => names.some(b => near(w, b))); };
 // a box size the customer said ("ستة قطع", "اثنعشر") but the AI left out, or passed as the quantity
 function sizeFromHeard(it, og, opts, qty, heardTexts) {
@@ -117,14 +121,15 @@ function phoneFromHeard(heardTexts) {
   return '';
 }
 // a customer detail is saved only if the customer said it: name / car words heard, colour heard, phone and plate digits heard
-const COLORS = [['ابيض', 'بيضاء', 'بيضا', 'بيض', 'white'], ['اسود', 'سوداء', 'سودا', 'black'], ['فضي', 'فضيه', 'silver'], ['رمادي', 'رماديه', 'gray', 'grey'], ['احمر', 'حمراء', 'حمرا', 'red'], ['ازرق', 'زرقاء', 'زرقا', 'blue'], ['كحلي', 'كحليه', 'navy'], ['اخضر', 'خضراء', 'خضرا', 'green'], ['بني', 'بنيه', 'brown'], ['ذهبي', 'ذهبيه', 'gold', 'golden'], ['بيج', 'beige'], ['عنابي', 'عنابيه', 'maroon'], ['برتقالي', 'orange'], ['اصفر', 'صفراء', 'yellow']];
+const COLORS = [['ابيض', 'بيضاء', 'بيضا', 'بيضه', 'بيض', 'white'], ['اسود', 'سوداء', 'سودا', 'سوده', 'black'], ['فضي', 'فضيه', 'silver'], ['رمادي', 'رماديه', 'gray', 'grey'], ['احمر', 'حمراء', 'حمرا', 'red'], ['ازرق', 'زرقاء', 'زرقا', 'blue'], ['كحلي', 'كحليه', 'navy'], ['اخضر', 'خضراء', 'خضرا', 'green'], ['بني', 'بنيه', 'brown'], ['ذهبي', 'ذهبيه', 'gold', 'golden'], ['بيج', 'beige'], ['عنابي', 'عنابيه', 'maroon'], ['برتقالي', 'orange'], ['اصفر', 'صفراء', 'yellow']];
 function digitsHeard(heardTexts) { return heardTexts.map(h => rTok(h).map(w => /^\d+$/.test(w) ? w : (w in DIG ? String(DIG[w]) : ' ')).join('').replace(/\s+/g, ' ')).join(' '); }
 function detailHeard(f, v, heardTexts) {
   if (!heardTexts.length) return true;   // speech not written out yet: trust the AI
   const t = heardTexts.flatMap(h => rTok(h));
   if (!heardTexts.some(h => /[\u0600-\u06FF]/.test(h)) && (f === 'name' || f === 'car_make' || f === 'car_color')) return true;   // Latin-letter transcript cannot check Arabic words
   if (f === 'phone' || f === 'car_plate') { const d = String(v).replace(/\D/g, ''); return !!d && digitsHeard(heardTexts).replace(/\s/g, '').includes(d); }
-  if (f === 'car_color') { const g = COLORS.find(c => c.includes(rTok(v)[0])); return g ? g.some(w => t.includes(w)) : t.some(w => near(w, rTok(v)[0] || '')); }
+  if (f === 'car_color') { const cv = rTok(v)[0] || '', g = COLORS.find(c => c.some(x => x === cv || near(x, cv))); return g ? g.some(x => t.some(w => w === x || near(w, x))) : t.some(w => near(w, cv)); }
+  if ((f === 'name' || f === 'car_make') && !/[\u0600-\u06FF]/.test(v)) return true;   // written in English letters: cannot be checked against Arabic speech
   return rTok(v).filter(w => w.length >= 3).some(a => t.some(w => near(w, a) || (a.length >= 3 && w === a)));
 }
 function validField(f: string, v: string) { return f === "phone" ? /^[79]\d{7}$/.test(v) : f === "car_plate" ? /^\d{1,5}( [A-Zء-ي ]{1,3})?$/.test(v) : !!v; }
@@ -188,12 +193,14 @@ async function runCase(c: Case, voice: string, noise: boolean, items: any[], leg
       const sized = og.some((g: any) => (g.choices || []).some((c: any) => c.pieces));
       let qty = Math.max(1, Math.min(20, parseInt(a.qty) || 1));
       if (!legacy) qty = sizeFromHeard(it, og, opts, qty, heard);
+      if (!legacy && heard.length && dropsIt(it, heard[heard.length - 1])) return { ok: false, error: "the customer just asked to remove this item; do not add it" };
       if (!legacy && heard.length && cart.some((l) => l.id === it.id) && !mentions(it, heard[heard.length - 1])) return { ok: true, note: "already in the cart, nothing added" };
       const need = (it.options || []).find((g: any) => g.required && g.type !== "multi" && g.type !== "pieces" && !(opts[g.id] || []).length);
       if (need) return { ok: false, ask: { option: need.name_ar, choices: (need.choices || []).map((x: any) => x.name_ar) } };
       if ((it.options || []).some((g: any) => g.type === "pieces" && g.required)) return { ok: false, error: "the customer picks the flavours of this box on the screen (button shown); tell them briefly" };
       const hq = legacy ? 0 : heardQty(it, heard, sized, items);
       if (hq) qty = hq; else if (!legacy && sized && og.some((g: any) => (g.choices || []).some((c: any) => c.pieces === qty))) qty = 1;
+      else if (!legacy && qty > 1 && !qtySaid(it, heard)) qty = 1;
       const sig = it.id + "|" + qty + "|" + JSON.stringify(opts);
       if (addsTurn.k !== heard.length) addsTurn = { k: heard.length, s: new Set() };
       if (addsTurn.s.has(sig)) return { ok: true, added: it.name_ar, note: "already added" };
@@ -203,6 +210,7 @@ async function runCase(c: Case, voice: string, noise: boolean, items: any[], leg
       return { ok: true, added: it.name_ar, missing: missing(["name", "phone", "car_make", "car_color", "car_plate"]) };
     }
     if (name === "set_customer") {
+      if (!legacy) a = { ...a, car_plate: a.car_plate || a.plate, car_color: a.car_color || a.color || a.colour, car_make: a.car_make || a.car || a.make, phone: a.phone || a.mobile };
       const bad: string[] = [];
       for (const f of ["name", "phone", "car_make", "car_color", "car_plate"]) if (a[f]) { let v = cleanField(f, String(a[f])); if (f === "phone" && !(validField(f, v) && detailHeard(f, v, heard))) v = phoneFromHeard(heard) || v; if (validField(f, v) && detailHeard(f, v, heard)) det[f] = v; else bad.push(f); }
       if (bad.length) return { ok: false, error: "not saved: " + bad.join(", ") + " (not clearly heard, or a phone that is not 8 digits starting with 7 or 9) - never guess details; ask the customer to say it again slowly", missing: missing(["name", "phone", "car_make", "car_color", "car_plate"]) };

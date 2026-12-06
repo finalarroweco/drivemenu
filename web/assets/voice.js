@@ -567,6 +567,9 @@
       qty = sizeFromHeard(it, og, opts, qty, heardNow);
       const hq = heardQty(it, heardNow, sized, items);
       if (hq) qty = hq; else if (sized && og.some(g => (g.choices || []).some(c => c.pieces === qty))) qty = 1;
+      else if (qty > 1 && !qtySaid(it, heardNow)) qty = 1;   // a quantity above 1 needs a number said with the item
+      // the customer's last words remove this item ("شيل الكابتشينو"): never add it back
+      if (heardNow.length && dropsIt(it, heardNow[heardNow.length - 1])) return { ok: false, error: 'the customer just asked to remove this item; do not add it' };
       // already in the cart and not in what the customer just said: the AI is repeating itself, not a new order
       if (heardNow.length && Object.values(cart || {}).some(l => l.id === it.id) && !mentions(it, heardNow[heardNow.length - 1])) return { ok: true, note: 'already in the cart, nothing added', cart: cartSummary(), missing: missingNow() };
       const need = og.find(g => g.required && g.type !== 'multi' && g.type !== 'pieces' && !(opts[g.id] || []).length);
@@ -583,6 +586,7 @@
       return { ok: true, added: App.L(it, 'name'), cart: cartSummary(), missing: missingNow() };
     }
     if (name === 'set_customer') {
+      a = { ...a, car_plate: a.car_plate || a.plate, car_color: a.car_color || a.color || a.colour, car_make: a.car_make || a.car || a.make, phone: a.phone || a.mobile };
       const bad = [];
       for (const f of ['name', 'phone', 'car_make', 'car_color', 'car_plate']) if (a[f]) { const hn = heardTx.filter(h => Date.now() - h.at < 30000).map(h => h.t); let v = cleanField(f, String(a[f])); if (f === 'phone' && !(validField(f, v) && detailHeard(f, v, hn))) v = phoneFromHeard(hn) || v; if (validField(f, v) && detailHeard(f, v, hn)) setInfo(f, v); else bad.push(f); }
       if (bad.length) { refresh(); paintSum(); sync(); return { ok: false, error: 'not saved: ' + bad.join(', ') + ' (not clearly heard, or a phone that is not 8 digits starting with 7 or 9) - never guess details; ask the customer to say it again slowly', missing: missingNow() }; }
@@ -664,6 +668,10 @@
   }
   // apply without the app's own spoken reply (the live AI answers by itself)
   function apply0(actions) { const keep = respond; respond = () => {}; try { apply(actions); } finally { respond = keep; } }
+  const DROPW = /(^| )(شيل|اشيل|شيلي|الغي|الغ|امسح|بدون|نسيت|remove|cancel)( |$)/;
+  const dropsIt = (it, h) => DROPW.test(rTok(h).join(' ')) && mentions(it, h);
+  // a quantity above 1 must come from a number said with the item (Latin-letter transcripts cannot be checked, so they pass)
+  const qtySaid = (it, heardTexts) => { const ar = heardTexts.filter(h => /[\u0600-\u06FF]/.test(h)); if (!ar.length || ar.length < heardTexts.length) return true; return ar.some(h => mentions(it, h) && rTok(h).some(w => qOf(w) > 1)); };
   const mentions = (it, h) => { const names = own(it).flat().filter(b => b[0] !== '~'); return rTok(h).some(w => names.some(b => near(w, b))); };
   // a box size the customer said ("ستة قطع", "اثنعشر") but the AI left out, or passed as the quantity
   function sizeFromHeard(it, og, opts, qty, heardTexts) {
@@ -692,14 +700,15 @@
     return '';
   }
   // a customer detail is saved only if the customer said it: name / car words heard, colour heard, phone and plate digits heard
-  const VCOLORS = [['ابيض', 'بيضاء', 'بيضا', 'بيض', 'white'], ['اسود', 'سوداء', 'سودا', 'black'], ['فضي', 'فضيه', 'silver'], ['رمادي', 'رماديه', 'gray', 'grey'], ['احمر', 'حمراء', 'حمرا', 'red'], ['ازرق', 'زرقاء', 'زرقا', 'blue'], ['كحلي', 'كحليه', 'navy'], ['اخضر', 'خضراء', 'خضرا', 'green'], ['بني', 'بنيه', 'brown'], ['ذهبي', 'ذهبيه', 'gold', 'golden'], ['بيج', 'beige'], ['عنابي', 'عنابيه', 'maroon'], ['برتقالي', 'orange'], ['اصفر', 'صفراء', 'yellow']];
+  const VCOLORS = [['ابيض', 'بيضاء', 'بيضا', 'بيضه', 'بيض', 'white'], ['اسود', 'سوداء', 'سودا', 'سوده', 'black'], ['فضي', 'فضيه', 'silver'], ['رمادي', 'رماديه', 'gray', 'grey'], ['احمر', 'حمراء', 'حمرا', 'red'], ['ازرق', 'زرقاء', 'زرقا', 'blue'], ['كحلي', 'كحليه', 'navy'], ['اخضر', 'خضراء', 'خضرا', 'green'], ['بني', 'بنيه', 'brown'], ['ذهبي', 'ذهبيه', 'gold', 'golden'], ['بيج', 'beige'], ['عنابي', 'عنابيه', 'maroon'], ['برتقالي', 'orange'], ['اصفر', 'صفراء', 'yellow']];
   function digitsHeard(heardTexts) { return heardTexts.map(h => rTok(h).map(w => /^\d+$/.test(w) ? w : (w in PDIG ? String(PDIG[w]) : ' ')).join('').replace(/\s+/g, ' ')).join(' '); }
   function detailHeard(f, v, heardTexts) {
     if (!heardTexts.length) return true;   // speech not written out yet: trust the AI
     const t = heardTexts.flatMap(h => rTok(h));
     if (!heardTexts.some(h => /[\u0600-\u06FF]/.test(h)) && (f === 'name' || f === 'car_make' || f === 'car_color')) return true;   // Latin-letter transcript cannot check Arabic words
     if (f === 'phone' || f === 'car_plate') { const d = String(v).replace(/\D/g, ''); return !!d && digitsHeard(heardTexts).replace(/\s/g, '').includes(d); }
-    if (f === 'car_color') { const g = VCOLORS.find(c => c.includes(rTok(v)[0])); return g ? g.some(w => t.includes(w)) : t.some(w => near(w, rTok(v)[0] || '')); }
+    if (f === 'car_color') { const cv = rTok(v)[0] || '', g = VCOLORS.find(c => c.some(x => x === cv || near(x, cv))); return g ? g.some(x => t.some(w => w === x || near(w, x))) : t.some(w => near(w, cv)); }
+    if ((f === 'name' || f === 'car_make') && !/[\u0600-\u06FF]/.test(v)) return true;   // written in English letters: cannot be checked against Arabic speech
     return rTok(v).filter(w => w.length >= 3).some(a => t.some(w => near(w, a) || (a.length >= 3 && w === a)));
   }
   function validField(f, v) { return f === 'phone' ? /^[79]\d{7}$/.test(v) : f === 'car_plate' ? /^\d{1,5}( [A-Zء-ي ]{1,3})?$/.test(v) : !!v; }
