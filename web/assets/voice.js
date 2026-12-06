@@ -37,7 +37,7 @@
     return 0;
   }
   const NUMW = {
-    'واحد': 1, 'وحده': 1, 'وحدا': 1, 'one': 1, 'a': 1, 'an': 1,
+    'واحد': 1, 'وحده': 1, 'واحده': 1, 'وحدا': 1, 'one': 1, 'a': 1, 'an': 1,
     'اثنين': 2, 'ثنين': 2, 'اثنتين': 2, 'ثنتين': 2, 'اتنين': 2, 'زوج': 2, 'two': 2, 'couple': 2,
     'ثلاث': 3, 'ثلاثه': 3, 'تلاته': 3, 'ثلاثة': 3, 'three': 3, 'اربع': 4, 'اربعه': 4, 'four': 4, 'خمس': 5, 'خمسه': 5, 'five': 5,
     'ست': 6, 'سته': 6, 'six': 6, 'سبع': 7, 'سبعه': 7, 'seven': 7, 'ثمان': 8, 'ثمانيه': 8, 'ثماني': 8, 'eight': 8,
@@ -276,7 +276,7 @@
   }
   function texts() {
     el('vBtnT').textContent = L('اطلب بصوتك', 'Order by voice');
-    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v10</small>' : '');
+    el('vTitle').innerHTML = esc(L('اطلب بصوتك', 'Order by voice')) + (window.DM_ENV !== 'prod' ? ' <small style="color:#B3A99D;font-weight:600;font-size:.7rem">v11</small>' : '');
     el('vIn').placeholder = L('أو اكتب طلبك هون…', 'or type your order here…');
     el('vSend').textContent = L('أضف', 'Add');
     el('vHint').textContent = L('مثال: "بدي اثنين سبانش لاتيه وكوكيز نوتيلا 6 قطع، اسمي أحمد ورقمي 91234567"', 'e.g. "Two Spanish lattes and Nutella cookies 6 pieces, my name is Ahmed, number 91234567"');
@@ -541,24 +541,39 @@
     paint();
     return true;
   }
-  let rtIdle = 0, txWait = 0, heardTx = [];
+  let rtIdle = 0, txWait = 0, heardTx = [], addsTurn = { k: -1, s: new Set() };
   function cartLines() { return Object.values(cart || {}).map(l => ({ id: l.id, qty: l.qty })); }
   function cartSummary() { return Object.values(cart || {}).map(l => { const it = items.find(i => i.id === l.id); return it ? (l.qty > 1 ? l.qty + ' × ' : '') + App.L(it, 'name') : null; }).filter(Boolean); }
   // runs one tool call from the AI; the answer tells it what happened and what is still missing
   function tool(name, a, map) {
     const missingNow = () => missing(ORDER());   // everything still unknown, in the order to ask it
     if (name === 'add_item' || name === 'remove_item') {
-      const m = map[Number(a.item) - 1], it = m && items.find(i => i.id === m.id);
+      let m = map[Number(a.item) - 1], it = m && items.find(i => i.id === m.id);
       if (!it) return { ok: false, error: 'not on the menu' };
-      if (name === 'add_item' && !saidOk(String(a.said || ''), it)) { (DG.rejected = DG.rejected || []).push(String(a.said || '').slice(0, 40) + '≠' + App.L(it, 'name')); return { ok: false, error: 'the customer did not clearly ask for this item; ask them to repeat (ما سمعتك زين، عيد؟)' }; }
+      const heardNow = heardTx.filter(h => Date.now() - h.at < 30000).map(h => h.t);
+      if (name === 'add_item') {
+        const best = pickItem(String(a.said || ''), it, heardNow, map.map(x => items.find(i => i.id === x.id)));
+        if (!best) { (DG.rejected = DG.rejected || []).push(String(a.said || '').slice(0, 40) + '≠' + App.L(it, 'name')); return { ok: false, error: 'the customer did not clearly ask for this item; ask them to repeat (ما سمعتك زين، عيد؟)' }; }
+        if (best !== it) { (DG.swapped = DG.swapped || []).push(App.L(it, 'name') + '→' + App.L(best, 'name')); it = best; m = map.find(x => x.id === best.id) || { groups: [] }; a = { ...a, options: {} }; }
+      }
       if (name === 'remove_item') { turn = null; apply0([{ type: 'remove', id: it.id }]); return { ok: true, cart: cartSummary() }; }
       if (it.is_available === false) return { ok: false, error: 'sold out today' };
       const opts = {};
-      (m.groups || []).forEach((g, gi) => { const picked = (a.options || {})[String(gi + 1)] || []; const v = picked.map(c => g.choices[Number(c) - 1]).filter(Boolean); if (v.length) opts[g.id] = v; });
       const og = it.options || [];
+      (m.groups || []).forEach((g, gi) => { const full = og.find(x => x.id === g.id) || { choices: [] }; const picked = [].concat((a.options || {})[String(gi + 1)] ?? []); const v = picked.map(c => g.choices[Number(c) - 1]).filter(cid => cid && choiceHeard((full.choices || []).find(x => x.id === cid) || {}, heardNow)); if (v.length) opts[g.id] = v; });
+      // the quantity the customer said next to the item wins; a box size (6/12) is never the quantity
+      const sized = og.some(g => (g.choices || []).some(c => c.pieces));
+      let qty = Math.max(1, Math.min(20, parseInt(a.qty) || 1));
+      qty = sizeFromHeard(it, og, opts, qty, heardNow);
+      const hq = heardQty(it, heardNow, sized, items);
+      if (hq) qty = hq; else if (sized && og.some(g => (g.choices || []).some(c => c.pieces === qty))) qty = 1;
       const need = og.find(g => g.required && g.type !== 'multi' && g.type !== 'pieces' && !(opts[g.id] || []).length);
       if (need) return { ok: false, ask: { option: App.L(need, 'name'), choices: (need.choices || []).map(c => App.L(c, 'name')) } };
-      const qty = Math.max(1, Math.min(20, parseInt(a.qty) || 1));
+      // the AI sometimes sends the same add twice for one sentence: count it once
+      const sig = it.id + '|' + qty + '|' + JSON.stringify(opts), turnKey = heardTx.length;
+      if (addsTurn.k !== turnKey) addsTurn = { k: turnKey, s: new Set() };
+      if (addsTurn.s.has(sig)) return { ok: true, added: App.L(it, 'name'), note: 'already added', cart: cartSummary(), missing: missingNow() };
+      addsTurn.s.add(sig);
       const before = cartCount();
       apply0([{ type: 'add', id: it.id, qty, opts, note: String(a.note || '').slice(0, 120) }]);
       // boxes whose flavours are chosen piece by piece are not added by voice: the screen shows a button to pick them
@@ -566,7 +581,9 @@
       return { ok: true, added: App.L(it, 'name'), cart: cartSummary(), missing: missingNow() };
     }
     if (name === 'set_customer') {
-      for (const f of ['name', 'phone', 'car_make', 'car_color', 'car_plate']) if (a[f]) setInfo(f, cleanField(f, String(a[f])));
+      const bad = [];
+      for (const f of ['name', 'phone', 'car_make', 'car_color', 'car_plate']) if (a[f]) { let v = cleanField(f, String(a[f])); if (f === 'phone' && !validField(f, v)) v = phoneFromHeard(heardTx.filter(h => Date.now() - h.at < 30000).map(h => h.t)) || v; if (validField(f, v)) setInfo(f, v); else bad.push(f); }
+      if (bad.length) { refresh(); paintSum(); sync(); return { ok: false, error: 'not saved: ' + bad.join(', ') + ' (a phone is 8 digits starting with 7 or 9; a plate is 1 to 5 digits with optional letters) - ask the customer to say it again slowly', missing: missingNow() }; }
       refresh(); paintSum(); sync();
       return { ok: true, missing: missingNow() };
     }
@@ -583,17 +600,95 @@
   const GEN = new Set(['ايس', 'iced', 'ice', 'hot', 'حار', 'بارد', 'ساخن', 'كبير', 'صغير', 'large', 'small', 'cold', 'واحد', 'اثنين', 'ثلاثه']);
   function lv(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
   const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && lv(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 4))) || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-  function saidOk(said, it) {
-    const s = nrm(said).filter(w => !GEN.has(w));
-    const names = [...nrm(it.name_ar), ...nrm(it.name_en)].filter(w => !GEN.has(w));
-    if (!s.length || !s.some(a => names.some(b => near(a, b)))) return false;
-    const recent = heardTx.filter(h => Date.now() - h.at < 30000);
-    if (!recent.length) return true;
-    const words = recent.flatMap(h => nrm(h.t));
-    return names.some(b => words.some(w => near(w, b))) || s.some(a => words.some(w => near(w, a)));
+  // ---- checks on what the AI adds, against what the customer really said (same code in voice-eval) ----
+  const VTEMP = { 'ايس': '~c', 'iced': '~c', 'ice': '~c', 'بارد': '~c', 'cold': '~c', 'ساخن': '~h', 'حار': '~h', 'hot': '~h' };
+  const VIGN = new Set(['كبير', 'صغير', 'large', 'small', 'واحد', 'اثنين', 'ثلاثه']);
+  const vtoks = x => nrm(x).map(w => VTEMP[w] || w).filter(w => !VIGN.has(w));
+  const own = it => [vtoks(it.name_ar), vtoks(it.name_en)].filter(n => n.length);
+  const vhit = (b, ws) => ws.some(w => b[0] === '~' ? w === b : near(w, b));
+  const matched = (it, ws) => Math.max(0, ...own(it).map(n => n.filter(b => vhit(b, ws)).length));
+  const cover = (it, ws) => Math.max(0, ...own(it).map(n => n.filter(b => vhit(b, ws)).length / n.length));
+  const saysIt = (it, s) => own(it).some(n => n.some(b => b[0] !== '~' && s.some(a => near(a, b))));
+  // the item the customer asked for: most words heard, then the most complete name; the AI's pick wins a tie
+  function pickItem(said, it, heardTexts, all) {
+    const s = vtoks(said).filter(w => w[0] !== '~');
+    if (!s.length) return null;
+    // a transcript in Latin letters ("Abilate") cannot check Arabic names: there the AI's words count as well
+    const ev = heardTexts.length ? heardTexts.flatMap(h => /[\u0600-\u06FF]/.test(h) ? vtoks(h) : vtoks(h).concat(vtoks(said))) : vtoks(said);
+    const sv = vtoks(said), opp = sv.includes('~h') ? '~c' : sv.includes('~c') ? '~h' : '';   // the AI said hot (or iced): never the opposite one
+    const pool = all.filter(x => x && (x.is_available !== false || x === it) && saysIt(x, s) && matched(x, ev) > 0 && (x === it || cover(x, sv) >= cover(it, sv)) && !(opp && own(x).some(n => n.includes(opp))));
+    if (!pool.length) return null;
+    const top = Math.max(...pool.map(x => matched(x, ev)));
+    const c1 = pool.filter(x => matched(x, ev) === top);
+    const topc = Math.max(...c1.map(x => cover(x, ev)));
+    const c2 = c1.filter(x => cover(x, ev) === topc);
+    if (topc < 0.5) return null;
+    // hot or iced not heard clearly: the AI's own words decide between the two
+    const tmp = sv.find(w => w[0] === '~'), c3 = c2.length > 1 && tmp ? c2.filter(x => own(x).some(n => n.includes(tmp))) : c2;
+    if (c3.length === 1) return c3[0];
+    if (c2.includes(it)) return it;
+    return c2.length === 1 ? c2[0] : null;
+  }
+  // quantity words next to the item's name in what the customer said ("اثنين لاتيه", "لاتيه عدد ثلاثة")
+  const QW = { 'واحد': 1, 'وحده': 1, 'one': 1, 'اثنين': 2, 'اثنان': 2, 'ثنين': 2, 'ثنتين': 2, 'اثنتين': 2, 'كوبين': 2, 'كوبان': 2, 'كاسين': 2, 'بوكسين': 2, 'بوكسان': 2, 'اثنتان': 2, 'حبتين': 2, 'two': 2, 'ثلاث': 3, 'ثلاثه': 3, 'تلاته': 3, 'three': 3, 'اربع': 4, 'اربعه': 4, 'four': 4, 'خمس': 5, 'خمسه': 5, 'five': 5, 'ست': 6, 'سته': 6, 'six': 6, 'سبع': 7, 'سبعه': 7, 'seven': 7, 'ثمان': 8, 'ثمانيه': 8, 'eight': 8, 'تسع': 9, 'تسعه': 9, 'nine': 9, 'عشر': 10, 'عشره': 10, 'ten': 10 };
+  const rTok = x => String(x || '').toLowerCase().replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).map(w => QW[w] ? w : w.replace(/^(وال|بال|ال|و)(?=.{2,})/, ''));
+  const qOf = w => QW[w] || (/^\d{1,2}$/.test(w) ? Number(w) : 0);
+  function heardQty(it, heardTexts, hasSize, all) {
+    const names = own(it).flat().filter(b => b[0] !== '~');
+    for (const h of heardTexts.slice().reverse()) {
+      const t = rTok(h);
+      const at = t.map((w, i) => names.some(b => near(w, b)) ? i : -1).filter(i => i >= 0);
+      if (!at.length) continue;
+      // Arabic orders say the number either before each item ("اثنين لاتيه وواحد كابتشينو") or after it ("لاتيه اثنين واسبريسو واحد");
+      // a sentence that ends with a number uses the second way
+      const after = qOf(t[t.length - 1]) > 0 && !/^(قطع|قطعه|حبه|حبات|pieces)$/.test(t[t.length - 1]);
+      if (after) {
+        let j = at[at.length - 1] + 1; if (t[j] === 'عدد') j++;
+        return !hasSize && qOf(t[j] || '') && !/^(قطع|قطعه|حبه|حبات|pieces)$/.test(t[j + 1] || '') ? qOf(t[j]) : 0;
+      }
+      for (let i = at[0] - 1, k = 0; i >= 0 && k < 3; i--, k++) { if (['من', 'عدد'].includes(t[i])) continue; const n = qOf(t[i]); if (n) return n; if (!VTEMP[t[i]]) break; }
+      return 0;
+    }
+    return 0;
+  }
+  // an option choice counts only if the customer said it (its name, or the box size number)
+  const SIZEW = { 6: ['6', 'سته', 'ست', 'six'], 12: ['12', 'اثنعشر', 'اثناعشر', 'اثناشر', 'اثنعش', 'ثنعش', 'ثنعشر', 'اطنعش', 'twelve'] };
+  function choiceHeard(c, heardTexts) {
+    if (!heardTexts.length) return true;   // speech not written out yet: trust the AI
+    const t = heardTexts.flatMap(h => rTok(h)), j = t.join(' ');
+    if (c.pieces) return (SIZEW[c.pieces] || [String(c.pieces)]).some(w => t.includes(w)) || (c.pieces === 12 && /(اثنا|اثني|اثنين) عشر/.test(j));
+    const n = [...vtoks(c.name_ar || ''), ...vtoks(c.name_en || '')].filter(b => b[0] !== '~');
+    return n.some(b => t.some(w => near(w, b)));
   }
   // apply without the app's own spoken reply (the live AI answers by itself)
   function apply0(actions) { const keep = respond; respond = () => {}; try { apply(actions); } finally { respond = keep; } }
+  // a box size the customer said ("ستة قطع", "اثنعشر") but the AI left out, or passed as the quantity
+  function sizeFromHeard(it, og, opts, qty, heardTexts) {
+    // only what was said with this item, or the last answer ("ستة"), so phone digits never become a box size
+    const names = own(it).flat().filter(b => b[0] !== '~');
+    heardTexts = heardTexts.filter((h, i) => i === heardTexts.length - 1 || rTok(h).some(w => names.some(b => near(w, b))));
+    for (const g of og) {
+      if (opts[g.id] && opts[g.id].length) continue;
+      const ch = (g.choices || []).filter(c => c.pieces);
+      if (!ch.length) continue;
+      const said = heardTexts.length ? ch.filter(c => choiceHeard(c, heardTexts)) : [];
+      const pick = said.length === 1 ? said[0] : ch.find(c => c.pieces === qty);
+      if (pick) { opts[g.id] = [pick.id]; if (pick.pieces === qty) qty = 1; }
+    }
+    return qty;
+  }
+  // phone digits spoken one by one ("تسعة واحد اثنين ...") read straight from what the customer said, when the AI dropped one
+  const PDIG = { 'صفر': 0, 'zero': 0, 'واحد': 1, 'one': 1, 'اثنين': 2, 'اثنان': 2, 'ثنين': 2, 'two': 2, 'ثلاثه': 3, 'ثلاث': 3, 'three': 3, 'اربعه': 4, 'اربع': 4, 'four': 4, 'خمسه': 5, 'خمس': 5, 'five': 5, 'سته': 6, 'ست': 6, 'six': 6, 'سبعه': 7, 'سبع': 7, 'seven': 7, 'ثمانيه': 8, 'ثمان': 8, 'eight': 8, 'تسعه': 9, 'تسع': 9, 'nine': 9 };
+  function phoneFromHeard(heardTexts) {
+    for (const h of heardTexts.slice().reverse()) {
+      let d = '';
+      for (const w of rTok(h)) { if (/^\d+$/.test(w)) d += w; else if (w in PDIG) d += PDIG[w]; else if (d.length >= 8) break; else if (!['و', 'دبل'].includes(w)) d = d.length >= 7 ? d : ''; }
+      const m = d.match(/[79]\d{7}/);
+      if (m && d.length <= 9) return m[0];
+    }
+    return '';
+  }
+  function validField(f, v) { return f === 'phone' ? /^[79]\d{7}$/.test(v) : f === 'car_plate' ? /^\d{1,5}( [A-Zء-ي ]{1,3})?$/.test(v) : !!v; }
   function cleanField(f, v) {
     v = v.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
     if (f === 'phone') { let d = v.replace(/\D/g, ''); if (d.startsWith('00968')) d = d.slice(5); else if (d.startsWith('968') && d.length === 11) d = d.slice(3); return d.slice(0, 15); }

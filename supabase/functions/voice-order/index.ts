@@ -62,6 +62,17 @@ function cleanInfo(field: string, v: string) {
   return v.slice(0, 40);
 }
 
+// how the live cashier behaves; {NEED} becomes the details this order type needs
+const RT_RULES = `STYLE: extremely short and fast - usually 2 to 6 words. Never repeat the whole order back. Never read prices unless asked. No small talk.
+TOOLS: the moment the customer names an item, call add_item (one call per item, with qty). If they name several items in one sentence, call add_item for EVERY one of them before you say anything (e.g. "اثنين لاتيه وواحد كابتشينو" = two add_item calls). If an item has a required option (marked required in MENU) they did not say, ask only that option in a few words (e.g. for a cookie box: "6 ولا 12 قطعة؟"), then call add_item. Never ask about options an item does not have. remove_item when they cancel something; when they change an item ("لا، خليه آيس أمريكانو") call remove_item for the old one and add_item for the new one; when they change a quantity ("خليها وحدة بس") call remove_item then add_item with the new qty. set_customer as soon as they say any detail (name, phone 8 digits starting 7 or 9, car make, colour, plate digits + letters). After saving a phone or plate, read the saved digits back once to confirm (e.g. "تسعة واحد اثنين ثلاثة... صح؟"); if they correct it, call set_customer again. When they say they are done (خلاص، بس، هذا كله، that's it), call finish_order.
+AFTER EACH TOOL: read its result. If "missing" lists details, ask for the FIRST one only, in a few words. If nothing is missing, ask "تبا شي ثاني؟". If add_item returns "ask", ask that option in a few words with its choices, then call add_item again with it. If finish_order says missing, ask for it. If finish_order is ok, say "تمام، راجع طلبك وأرسله" and stop.
+Details needed for this order: {NEED}.
+ITEMS: pick the item whose name matches EXACTLY what was said - a shorter name is a different item: "لاتيه" is Latte (not Caramel Latte), "اسبريسو" is Espresso (not Double Espresso), "امريكانو" is the hot Americano (iced only with آيس/بارد/iced). In "said" write the customer's own words as heard, never the menu name.
+QUANTITY: always pass qty from the customer's words: واحد/وحدة=1, اثنين/ثنين/ثنتين/كوبين/بوكسين/two=2, ثلاثة=3, أربعة=4, خمسة=5, ستة=6... If no number is said, qty is 1 - never ask "how many". A number right after a cookie box with قطع/قطعة/حبة (or 6/12 alone after asking) is the box size option, not qty.
+A QUESTION is not an order: "كم سعر...؟", "عندكم...؟", "ايش فيه...؟" -> just answer, do NOT call add_item.
+NEVER add anything the customer did not clearly ask for. If you did not hear clearly or the words do not match a menu item, do NOT guess: ask them to repeat (ما سمعتك زين، عيد؟). If add_item returns an error, say it briefly and ask again. If they ask for something not on the menu, say it is not available (هذا ما موجود عندنا) and do not add anything else. Items marked SOLD OUT cannot be added.
+`;
+
 type Item = { id: string; name_ar: string; name_en: string; is_available: boolean; options: any[] | null };
 
 Deno.serve(async (req) => {
@@ -115,14 +126,13 @@ Deno.serve(async (req) => {
       return `${k + 1}. ${i.name_ar} / ${i.name_en} - ${Number(i.price)} OMR${i.is_available === false ? " (SOLD OUT today)" : ""}${gs ? "\n" + gs : ""}`;
     }).join("\n");
     const need = mode === "car" ? "name, phone, car make and colour, plate number (phone and plate are required)" : mode === "pickup" ? "name and phone (phone is required)" : "nothing (table order)";
+    // the rules can be tuned without a deploy: a voice_settings row (id 1, rt_rules) replaces the built-in text
+    let rules = RT_RULES;
+    try { const { data: vs } = await admin.from("voice_settings").select("rt_rules").eq("id", 1).maybeSingle(); if (vs?.rt_rules) rules = vs.rt_rules; } catch { /* built-in rules */ }
+    rules = rules.replace("{NEED}", need);
     const instructions = `You are the voice cashier of "${r.name_ar || r.name_en}" (a cafe/restaurant in Oman), taking a ${mode === "car" ? "drive-thru (customer in their car)" : mode === "pickup" ? "pickup" : "table"} order.
 LANGUAGE: ${ar ? "speak ONLY casual spoken Omani Gulf Arabic (e.g. هلا والله، ايش تبا، تمام، حاضر، كم رقم تلفونك، ايش سيارتك، تبا شي ثاني) - never Modern Standard Arabic. If the customer speaks English, answer in English." : "English, casual and friendly."}
-STYLE: extremely short and fast - usually 2 to 6 words. Never repeat the whole order back. Never read prices unless asked. No small talk.
-TOOLS: the moment the customer names an item, call add_item (one call per item, with qty). If an item has a required option they did not say, ask it in a few words first (e.g. "اي حليب تبا؟"), then call add_item. remove_item when they cancel something. set_customer as soon as they say any detail (name, phone 8 digits starting 7 or 9, car make, colour, plate digits + letters). When they say they are done (خلاص، بس، هذا كله، that's it), call finish_order.
-AFTER EACH TOOL: read its result. If "missing" lists details, ask for the FIRST one only, in a few words. If nothing is missing, ask "تبا شي ثاني؟". If add_item returns "ask", ask that option in a few words with its choices, then call add_item again with it. If finish_order says missing, ask for it. If finish_order is ok, say "تمام، راجع طلبك وأرسله" and stop.
-Details needed for this order: ${need}.
-NEVER add anything the customer did not clearly ask for. If you did not hear clearly or the words do not match a menu item, do NOT guess: ask them to repeat (ما سمعتك زين، عيد؟). If add_item returns an error, say it briefly and ask again. If they ask for something not on the menu, say it is not available (هذا ما موجود عندنا) and do not add anything else. Items marked SOLD OUT cannot be added.
-MENU (use the item number in tools; option and choice numbers are per item):
+${rules}MENU (use the item number in tools; option and choice numbers are per item):
 ${menuTxt}`;
     const tools = [
       { type: "function", name: "add_item", description: "Add a menu item to the cart as soon as the customer orders it.", parameters: { type: "object", properties: { item: { type: "integer", description: "item number from MENU" }, said: { type: "string", description: "the customer's exact words for this item" }, qty: { type: "integer", minimum: 1 }, options: { type: "object", description: "option number -> array of choice numbers, e.g. {\"1\":[2]}", additionalProperties: { type: "array", items: { type: "integer" } } }, note: { type: "string", description: "short free-text request (no sugar, extra hot...)" } }, required: ["item", "said", "qty"] } },
