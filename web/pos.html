@@ -111,6 +111,7 @@
 <script src="/assets/common.js"></script>
 <script src="/assets/pwa.js"></script>
 <script src="/assets/pinpad.js"></script>
+<script src="/assets/ticket.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 const X = {
@@ -631,30 +632,29 @@ async function submitSale(method, tendered) {
 }
 
 function receiptHTML(s) {
-  const d = new Date(s.created_at || Date.now()).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
   const rate = Number(R.vat_rate || 0);
-  return `<div class="rc"><div class="c b l">${esc(App.L(R, 'name'))}</div>${R.phone ? `<div class="c">${esc(R.phone)}</div>` : ''}${R.vat_number ? `<div class="c">${x('vat_no')}: ${esc(R.vat_number)}</div>` : ''}
-    <div class="hr"></div><div class="row2"><span>${x('order_no')} <b>#${s.order_number}</b></span><span>${d}</span></div>
-    ${s.table_label ? `<div>${x('table')}: <b>${esc(s.table_label)}</b></div>` : ''}${s.customer_name ? `<div>${esc(s.customer_name)}</div>` : ''}${OP && R.pos_pin_required ? `<div>${LX('الكاشير', 'Cashier')}: ${esc(OP.staff.name)}</div>` : ''}
-    <div class="hr"></div>${s.lines.map(l => `<div class="row2"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<br><small>${esc(l.opts)}</small>` : ''}</span><span>${money(l.total)}</span></div>`).join('')}
-    <div class="hr"></div>${Number(s.discount) ? `<div class="row2"><span>${x('subtotal')}</span><span>${money(s.subtotal)}</span></div><div class="row2"><span>${x('discount')}</span><span>−${money(s.discount)}</span></div>` : ''}
-    <div class="row2 b l"><span>${x('total')}</span><span>${money(s.total)}</span></div>
-    ${rate ? `<div class="row2"><span>${x('vat_incl').replace('{r}', rate)}</span><span>${money(s.vat_amount)}</span></div>` : ''}
-    ${s.method ? `<div class="row2"><span>${s.method === 'cash' ? x('cash') : x('card')}</span><span>${money(s.tendered || s.total)}</span></div>` : `<div class="c b" style="margin-top:4px">${x('print_bill')}</div>`}
-    ${s.change_due ? `<div class="row2"><span>${x('change')}</span><span>${money(s.change_due)}</span></div>` : ''}
-    <div class="hr"></div><div class="c">${esc(R.receipt_footer || x('thanks'))}</div><div class="c" style="font-size:10px;margin-top:4px">DriveMenu</div></div>`;
+  const m = {
+    number: s.order_number, created_at: s.created_at,
+    type: s.table_label ? x('table') : LX('كاونتر', 'Counter'), detail: s.table_label ? esc(s.table_label) : '', detailLabel: s.table_label ? x('table') : '',
+    customer: s.customer_name ? esc(s.customer_name) : '', cashier: OP && R.pos_pin_required ? OP.staff.name : '',
+    lines: s.lines.map(l => ({ qty: l.qty, name: l.name, opts: l.opts, total: l.total })),
+    subtotal: s.subtotal ?? s.total, discount: s.discount, total: s.total, vat: rate ? Number(s.vat_amount || 0) : 0, rate,
+    payRows: s.method ? [[LX('طريقة الدفع', 'Payment'), s.method === 'cash' ? x('cash') : x('card')], [LX('المدفوع', 'Paid'), money(s.tendered || s.total)]].concat(s.change_due ? [[x('change'), money(s.change_due)]] : []) : [],
+    status: s.method ? LX('مدفوع ✓', 'PAID ✓') : LX('فاتورة غير مدفوعة', 'Unpaid bill')
+  };
+  return Ticket.receiptDoc(m, R, 80);
 }
 const RC_CSS = `body{margin:0;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;direction:${App.lang === 'ar' ? 'rtl' : 'ltr'}}.rc{width:72mm;padding:3mm;font-size:12px;color:#000}.c{text-align:center}.b{font-weight:700}.l{font-size:15px}.hr{border-top:1px dashed #000;margin:5px 0}.row2{display:flex;justify-content:space-between;gap:8px;padding:1px 0}small{color:#333}@page{size:80mm auto;margin:0}`;
 function printReceipt(s) { printDoc(receiptHTML(s)); }
 function printDoc(inner) {
   const f = $('printFrame'), d = f.contentDocument;
-  d.open(); d.write(`<html><head><meta charset="utf-8"><style>${RC_CSS}</style></head><body>${inner}</body></html>`); d.close();
-  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} }, 250);
+  d.open(); d.write(`<html><head><meta charset="utf-8"><base href="${location.origin}/"><style>${RC_CSS}${Ticket.RX_CSS}</style></head><body>${inner}</body></html>`); d.close();
+  Ticket.ready(d.body).then(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} });
 }
 function receiptModal(s) {
   modal(`<div class="row spread"><h2 style="margin:0">✅ ${x('paid_ok')} · #${s.order_number}</h2></div>
     ${s.change_due ? `<div class="change" style="margin:12px 0">${x('change')}: <span class="num">${money(s.change_due)}</span></div>` : ''}
-    <div style="background:#F7F5F1;border-radius:12px;padding:10px;display:flex;justify-content:center;margin:10px 0"><div style="background:#fff;box-shadow:var(--shadow)"><style>${RC_CSS.replace(/body\{[^}]*\}/, '')}</style>${receiptHTML(s)}</div></div>
+    <div style="background:#F7F5F1;border-radius:12px;padding:10px;display:flex;justify-content:center;margin:10px 0"><div style="background:#fff;box-shadow:var(--shadow)"><style>${RC_CSS.replace(/body\{[^}]*\}/, '')}${Ticket.RX_CSS}</style>${receiptHTML(s)}</div></div>
     <label class="kit"><input type="checkbox" id="ap" ${autoPrint ? 'checked' : ''} style="width:auto"> ${x('auto_print')}</label>
     <div class="row" style="margin-top:12px"><button class="btn lg" id="rp">🖨 ${x('print')}</button><button class="btn primary lg grow" id="rd">${x('done')}</button></div>`);
   $('ap').onchange = e => { autoPrint = e.target.checked; try { localStorage.setItem('pos-autoprint', autoPrint ? '1' : '0'); } catch (er) {} };

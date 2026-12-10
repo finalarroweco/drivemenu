@@ -8,7 +8,7 @@
 
   function css(cfg) {
     const w = cfg.paper === 58 ? 48 : 72, big = cfg.size === 'large' ? 1.2 : 1;
-    return `<style id="tk-css">
+    return `<style id="tk-css">${RX_CSS}
       #printArea{display:none}
       @media print{
         @page{size:${cfg.paper === 58 ? 58 : 80}mm auto;margin:0}
@@ -65,23 +65,102 @@
       ${o.check_open ? '' : payLine(o)}
     </div>`;
   }
-  function receipt(o, R) {
-    const rate = Number(R.vat_rate || 0), vat = o.vat_amount != null ? Number(o.vat_amount) : (rate ? o.total * rate / (100 + rate) : 0);
-    return `<div class="tk">
-      <div class="c" style="font-size:1.25em;font-weight:800">${esc(App.L(R, 'name'))}</div>
-      ${R.phone ? `<div class="c sm" dir="ltr">${esc(R.phone)}</div>` : ''}${R.vat_number ? `<div class="c sm">${LX('الرقم الضريبي', 'VAT no.')} ${esc(R.vat_number)}</div>` : ''}
-      <div class="hr"></div>
-      <div class="row"><b>${LX('طلب', 'Order')} #${o.order_number}</b><span class="sm">${esc(when(o.created_at, R.timezone))}</span></div>
-      <div>${source(o)}</div>
-      <div class="hr"></div>${itemsHTML(o, true)}<div class="hr"></div>
-      <div class="row"><span>${LX('المجموع', 'Subtotal')}</span><span>${money(o.subtotal, o.currency)}</span></div>
-      ${Number(o.discount) ? `<div class="row"><span>${LX('خصم', 'Discount')}${o.coupon_code ? ' · ' + esc(o.coupon_code) : ''}</span><span>−${money(o.discount, o.currency)}</span></div>` : ''}
-      <div class="row" style="font-size:1.3em;font-weight:800"><span>${LX('الإجمالي', 'Total')}</span><span>${money(o.total, o.currency)}</span></div>
-      ${vat ? `<div class="row sm"><span>${LX('شامل الضريبة', 'Incl. VAT')} ${rate ? rate + '%' : ''}</span><span>${money(vat, o.currency)}</span></div>` : ''}
-      ${payLine(o)}
-      <div class="c sm" style="margin-top:6px">${esc(R.receipt_footer || LX('شكراً لزيارتكم', 'Thank you!'))}</div>
-      <div class="c sm">drivemenu.app</div>
+  // Customer receipt: one design for the cashier screen and the POS.
+  const RX_CSS = `
+    @font-face{font-family:RxF;src:url(/assets/fonts/Tajawal-Medium.woff) format('woff');font-weight:500}
+    @font-face{font-family:RxF;src:url(/assets/fonts/Tajawal-Bold.woff) format('woff');font-weight:700}
+    .rx{width:72mm;box-sizing:border-box;padding:3mm 3.5mm 6mm;font-family:RxF,Tahoma,sans-serif;color:#000;background:#fff;font-size:12.5px;line-height:1.45;font-weight:500;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .rx *{box-sizing:border-box}
+    .rx .logo{display:block;margin:0 auto 1.5mm;width:22mm;height:22mm;object-fit:contain}
+    .rx .nm{font-size:19px;font-weight:700;text-align:center;line-height:1.25}
+    .rx .sub{font-size:11px;text-align:center;line-height:1.4}
+    .rx .ttl{margin:2.5mm 0 2mm;text-align:center;font-weight:700;font-size:12.5px;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:1mm 0}
+    .rx .ono{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5mm}
+    .rx .ono b{font-size:22px;font-weight:700;line-height:1;direction:ltr}
+    .rx .meta{display:grid;grid-template-columns:1fr 1fr;gap:1.2mm 3mm;font-size:11.5px;font-weight:700}
+    .rx .meta .k{display:block;font-size:10px;font-weight:500;color:#444}
+    .rx .meta .w{grid-column:1/-1}
+    .rx .plate{display:inline-block;border:1.5px solid #000;border-radius:3px;padding:0 4px;direction:ltr}
+    .rx table{width:100%;border-collapse:collapse;margin-top:2.5mm}
+    .rx th{font-size:10.5px;font-weight:700;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:.8mm 0;text-align:start}
+    .rx td{padding:1.3mm 0;vertical-align:top;border-bottom:1px dashed #999;font-weight:700}
+    .rx .q{width:9mm;text-align:center}
+    .rx .p{width:17mm;text-align:end;white-space:nowrap;direction:ltr}
+    .rx th.p{direction:inherit}
+    .rx .op{font-size:10.5px;font-weight:500;color:#333}
+    .rx .tot{margin-top:2mm}
+    .rx .r{display:flex;justify-content:space-between;gap:3mm;padding:.5mm 0}
+    .rx .r span:last-child{direction:ltr;white-space:nowrap}
+    .rx .grand{display:flex;justify-content:space-between;align-items:center;background:#000;color:#fff;font-weight:700;font-size:16px;padding:1.6mm 2.5mm;margin:2mm 0 1.5mm;border-radius:1.5mm}
+    .rx .grand span:last-child{direction:ltr}
+    .rx .st{text-align:center;font-weight:700;border:1.5px solid #000;border-radius:1.5mm;padding:.8mm 0;margin-top:1.5mm}
+    .rx .thx{text-align:center;font-weight:700;font-size:13px;margin-top:3.5mm}
+    .rx .dm{text-align:center;font-size:10.5px;margin-top:3mm;border-top:1px dashed #000;padding-top:2mm;line-height:1.5}
+    .rx .dm b{display:block;font-size:11.5px}
+    .rx.w58{width:48mm;padding:2mm 2mm 5mm;font-size:11px}
+    .rx.w58 .nm{font-size:16px}.rx.w58 .grand{font-size:14px}.rx.w58 .p{width:14mm}.rx.w58 .meta{grid-template-columns:1fr}
+  `;
+  function dt(iso, tz, part) {
+    const o = part === 'date' ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { hour: 'numeric', minute: '2-digit', hour12: true };
+    return new Date(iso || Date.now()).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', Object.assign({ timeZone: tz || 'Asia/Muscat' }, o));
+  }
+  // m: { number, created_at, type, detail, customer, cashier, lines:[{qty,name,opts,note,total}], subtotal, discount, discountLabel, total, vat, rate, payRows:[[label,value]], status }
+  function receiptDoc(m, R, paper) {
+    const cur = R.currency || 'OMR', mo = v => money(v, cur), n3 = v => Number(v || 0).toFixed(['OMR', 'KWD', 'BHD', 'JOD'].includes(cur) ? 3 : 2);
+    const addr = App.L(R, 'address');
+    return `<div class="rx${paper === 58 ? ' w58' : ''}" dir="${App.lang === 'ar' ? 'rtl' : 'ltr'}">
+      ${R.logo_url ? `<img class="logo" src="${esc(R.logo_url)}" alt="">` : ''}
+      <div class="nm">${esc(App.L(R, 'name'))}</div>
+      ${addr ? `<div class="sub">${esc(addr)}</div>` : ''}
+      ${R.phone ? `<div class="sub">${LX('هاتف', 'Tel')} <span dir="ltr">${esc(R.phone)}</span></div>` : ''}
+      ${R.vat_number ? `<div class="sub">${LX('الرقم الضريبي', 'VAT No.')} <span dir="ltr">${esc(R.vat_number)}</span></div>` : ''}
+      <div class="ttl">${R.vat_number ? LX('فاتورة ضريبية مبسطة', 'Simplified Tax Invoice') : LX('فاتورة', 'Receipt')}</div>
+      <div class="ono"><span>${LX('رقم الطلب', 'Order No.')}</span><b>#${esc(m.number)}</b></div>
+      <div class="meta">
+        <div><span class="k">${LX('التاريخ', 'Date')}</span>${esc(dt(m.created_at, R.timezone, 'date'))}</div>
+        <div><span class="k">${LX('الوقت', 'Time')}</span>${esc(dt(m.created_at, R.timezone, 'time'))}</div>
+        ${m.type ? `<div${m.detail ? '' : ' class="w"'}><span class="k">${LX('نوع الطلب', 'Order type')}</span>${m.type}</div>` : ''}
+        ${m.detail ? `<div><span class="k">${m.detailLabel || ''}</span>${m.detail}</div>` : ''}
+        ${m.customer ? `<div class="w"><span class="k">${LX('الزبون', 'Customer')}</span>${m.customer}</div>` : ''}
+        ${m.cashier ? `<div class="w"><span class="k">${LX('الكاشير', 'Cashier')}</span>${esc(m.cashier)}</div>` : ''}
+      </div>
+      <table><thead><tr><th>${LX('الصنف', 'Item')}</th><th class="q">${LX('الكمية', 'Qty')}</th><th class="p">${LX('المبلغ', 'Amount')}</th></tr></thead><tbody>
+        ${m.lines.map(l => `<tr><td>${esc(l.name)}${l.opts ? `<div class="op">${esc(l.opts)}</div>` : ''}${l.note ? `<div class="op">✎ ${esc(l.note)}</div>` : ''}</td><td class="q">${l.qty}</td><td class="p">${n3(l.total)}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="tot">
+        <div class="r"><span>${LX('المجموع', 'Subtotal')}</span><span>${mo(m.subtotal)}</span></div>
+        ${Number(m.discount) ? `<div class="r"><span>${LX('الخصم', 'Discount')}${m.discountLabel ? ' · ' + esc(m.discountLabel) : ''}</span><span>−${mo(m.discount)}</span></div>` : ''}
+        ${m.vat ? `<div class="r"><span>${LX('ضريبة القيمة المضافة', 'VAT')} ${m.rate ? m.rate + '%' : ''} (${LX('شاملة', 'incl.')})</span><span>${mo(m.vat)}</span></div>` : ''}
+      </div>
+      <div class="grand"><span>${LX('الإجمالي', 'Total')}</span><span>${mo(m.total)}</span></div>
+      ${(m.payRows || []).map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join('')}
+      ${m.status ? `<div class="st">${m.status}</div>` : ''}
+      <div class="thx">${esc(R.receipt_footer || LX('شكراً لزيارتكم', 'Thank you for your visit'))}</div>
+      <div class="dm"><b>${LX('شكراً لاستخدامكم درايف منيو', 'Thank you for using DriveMenu')}</b><span dir="ltr">www.drivemenu.app</span></div>
     </div>`;
+  }
+  function receipt(o, R, cfg) {
+    const rate = Number(R.vat_rate || 0), vat = o.vat_amount != null ? Number(o.vat_amount) : (rate ? o.total * rate / (100 + rate) : 0);
+    const ty = o.order_type || 'car', T = TYPE[ty] || TYPE.car, cur = o.currency || R.currency;
+    let detail = '', detailLabel = '';
+    if (ty === 'car') { detailLabel = LX('السيارة', 'Car'); detail = [o.car_plate ? `<span class="plate">${esc(o.car_plate)}</span>` : '', esc([o.car_color, o.car_make].filter(Boolean).join(' · ')), o.parking_spot ? 'P ' + esc(o.parking_spot) : ''].filter(Boolean).join(' '); }
+    else if (ty === 'table' && o.table_label) { detailLabel = LX('الطاولة', 'Table'); detail = esc(o.table_label); }
+    else if (o.table_label) { detailLabel = LX('رقم', 'Ref'); detail = esc(o.table_label); }
+    const paid = o.payment_status === 'paid', meth = o.payment_method === 'card' ? LX('بطاقة', 'Card') : o.payment_method === 'cash' ? LX('نقدي', 'Cash') : '';
+    const m = {
+      number: o.order_number, created_at: o.created_at, type: LX(T[1], T[2]), detail, detailLabel,
+      customer: [esc(o.customer_name || o.check_name || ''), o.customer_phone ? `<span dir="ltr">${esc(o.customer_phone)}</span>` : ''].filter(Boolean).join(' · '),
+      lines: lines(o).map(i => ({ qty: i.qty, name: App.L(i, 'name'), opts: i.options && i.options.length ? App.optsGroup(i.options).join(' · ') : '', note: i.note, total: i.line_total ?? i.unit_price * i.qty })),
+      subtotal: o.subtotal ?? o.total, discount: o.discount, discountLabel: o.coupon_code, total: o.total, vat, rate,
+      payRows: meth ? [[LX('طريقة الدفع', 'Payment'), meth]] : [],
+      status: paid ? LX('مدفوع ✓', 'PAID ✓') : o.check_open ? LX('فاتورة مفتوحة', 'Open bill') : LX('الدفع عند الاستلام', 'Pay on pickup')
+    };
+    return receiptDoc(m, Object.assign({}, R, { currency: cur }), cfg && cfg.paper);
+  }
+  async function ready(root, ms) {
+    const imgs = [...root.querySelectorAll('img')].filter(im => !im.complete);
+    const fonts = root.ownerDocument.fonts ? Promise.all([root.ownerDocument.fonts.load('500 12px RxF'), root.ownerDocument.fonts.load('700 12px RxF')]).catch(() => {}) : null;
+    await Promise.race([Promise.all([...imgs.map(im => new Promise(r => { im.onload = im.onerror = r; })), fonts]), new Promise(r => setTimeout(r, ms || 2500))]);
   }
   function print(jobs, R, cfg) {
     if (!jobs.length) return;
@@ -89,8 +168,8 @@
     if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
     const old = document.getElementById('tk-css'); if (old) old.remove();
     document.head.insertAdjacentHTML('beforeend', css(cfg));
-    area.className = ''; area.innerHTML = jobs.map(j => j.kind === 'receipt' ? receipt(j.order, R) : kitchen(j.order, R)).join('');
-    setTimeout(() => window.print(), 60);
+    area.className = ''; area.innerHTML = jobs.map(j => j.kind === 'receipt' ? receipt(j.order, R, cfg) : kitchen(j.order, R)).join('');
+    if (jobs.some(j => j.kind === 'receipt')) ready(area).then(() => window.print()); else setTimeout(() => window.print(), 60);
   }
   // per-device settings
   const DEF = { auto: 'off', kitchen: 1, receipt: 0, paper: 80, size: 'normal' };
@@ -104,5 +183,5 @@
     Object.keys(m).forEach(k => { if (now - m[k] > 2 * 864e5) delete m[k]; });
     try { localStorage.setItem('printed-' + rid, JSON.stringify(m)); } catch (e) {}
   }
-  window.Ticket = { print, kitchen, receipt, cfg, saveCfg, printedKey, printed, markPrinted, lines };
+  window.Ticket = { print, kitchen, receipt, receiptDoc, ready, RX_CSS, cfg, saveCfg, printedKey, printed, markPrinted, lines };
 })();
