@@ -160,7 +160,7 @@ async function loadMems(selectId) {
   R = m.restaurants; role = m.role; localStorage.setItem('dash-r', R.id);
   { const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id);
     SVR = sv || []; SV = new Set(SVR.filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service)); }
-  if (role !== 'owner' && ['home', 'menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services', 'customers'].includes(tab)) tab = 'orders';
+  if (!allowedTab(tab)) tab = role === 'cashier' ? 'orders' : 'home';
   $('rSel').classList.remove('hidden');
   $('rSel').innerHTML = mems.map(x => `<option value="${x.restaurants.id}" ${x.restaurants.id === R.id ? 'selected' : ''}>${esc(App.L(x.restaurants, 'name'))}</option>`).join('')
     + `<option value="__new">+ ${t('new_restaurant')}</option>`;
@@ -230,6 +230,7 @@ const NAV = [
 const NAV_ALL = NAV.flatMap(x => x[1]);
 function allowedTab(k) {
   const ownerOnly = ['home', 'menu', 'staff', 'settings', 'reports', 'coupons', 'loyalty', 'services', 'customers'];
+  if (role === 'accountant') return ['home', 'orders', 'reports'].includes(k); // sales and reports, read-only
   if (role !== 'owner' && ownerOnly.includes(k)) return false;
   if (k === 'tables') return SV.has('tables');
   if (k === 'inventory') return SV.has('inventory');
@@ -239,7 +240,7 @@ function allowedTab(k) {
 let liveCount = 0;
 function go(k) { tab = k; renderShell(); window.scrollTo({ top: 0 }); }
 function renderShell() {
-  if (!allowedTab(tab)) tab = role === 'owner' ? 'home' : 'orders';
+  if (!allowedTab(tab)) tab = role === 'cashier' ? 'orders' : 'home';
   document.body.classList.add('shell');
   const own = role === 'owner', cur = NAV_ALL.find(x => x[0] === tab) || NAV_ALL[0];
   const navItem = ([k, ar, en]) => `<button class="sn ${k === tab ? 'active' : ''}" data-tab="${k}">${ic(k)}<span>${LX(ar, en)}</span>${k === 'orders' && liveCount ? `<span class="cnt">${liveCount}</span>` : ''}</button>`;
@@ -900,7 +901,7 @@ async function paneOrders(silent) {
   const live = ordersChannel && ordersChannel.state === 'joined';
   $('pane').innerHTML = `<div style="text-align:end;margin-bottom:8px"><span id="liveBadge" class="badge ${live ? 'ok' : 'warn'}">${live ? '● LIVE' : '● …'}</span></div><div class="kpis">
       <div class="card flat kpi"><span class="muted small">${t('today_orders')}</span><b class="num">${today.length}</b></div>
-      ${own() ? `<div class="card flat kpi"><span class="muted small">${t('today_sales')}</span><b class="num">${App.money(today.reduce((s, o) => s + Number(o.total), 0), R.currency)}</b></div>` : ''}
+      ${own() || role === 'accountant' ? `<div class="card flat kpi"><span class="muted small">${t('today_sales')}</span><b class="num">${App.money(today.reduce((s, o) => s + Number(o.total), 0), R.currency)}</b></div>` : ''}
       <div class="card flat kpi"><span class="muted small">${t('avg_time')}</span><b class="num">${avg == null ? '–' : avg + ' ' + t('min_short')}</b></div></div>
     <div class="card" style="overflow-x:auto"><table><thead><tr><th>#</th><th>🕒</th><th>🚗</th><th>${t('items')}</th><th>${t('total')}</th><th></th></tr></thead><tbody>
     ${list.map(o => `<tr class="${freshIds.includes(o.id) ? 'fresh' : ''}"><td><b>${o.order_number}</b></td><td class="small num">${new Date(o.created_at).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })}</td>
@@ -916,9 +917,9 @@ async function paneStaff() {
   if (error) return App.toast(App.errMsg(error), 'bad');
   $('pane').innerHTML = `<div class="card" style="max-width:720px"><p class="muted">${t('staff_hint')}</p>
     <form id="fs" class="row wrap" style="margin-bottom:12px"><input name="email" type="email" required placeholder="${t('email')}" dir="ltr" style="flex:1;min-width:200px;width:auto">
-      <select name="role" style="width:auto"><option value="cashier">${t('cashier')}</option><option value="owner">${t('owner')}</option></select>
+      <select name="role" style="width:auto"><option value="cashier">${t('cashier')}</option><option value="accountant">${LX('محاسب (يشوف المبيعات والتقارير بس)', 'Accountant (sales and reports only)')}</option><option value="owner">${t('owner')}</option></select>
       <button class="btn primary">${t('add_staff')}</button></form>
-    <table><tbody>${(data || []).map(m => `<tr><td dir="ltr" style="text-align:start">${esc(m.email)}</td><td><span class="badge ${m.role === 'owner' ? 'brand' : ''}">${t(m.role)}</span></td>
+    <table><tbody>${(data || []).map(m => `<tr><td dir="ltr" style="text-align:start">${esc(m.email)}</td><td><span class="badge ${m.role === 'owner' ? 'brand' : m.role === 'accountant' ? 'info' : ''}">${m.role === 'accountant' ? LX('محاسب', 'Accountant') : t(m.role)}</span></td>
       <td style="text-align:end">${m.user_id !== R.owner_id ? `<button class="btn ghost sm danger" data-rm="${m.user_id}">${t('delete')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   $('fs').onsubmit = async e => {
     e.preventDefault(); const f = e.target;
