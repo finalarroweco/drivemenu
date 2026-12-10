@@ -42,7 +42,8 @@
   .stats { display: flex; gap: 18px; }
   .stats div { font-size: .8rem; color: var(--muted); }
   .stats b { display: block; color: var(--ink); font-size: 1rem; }
-  @media (max-width: 900px) { .board { grid-template-columns: 1fr; } .stats { display: none; } }
+  .board.two { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 900px) { .board, .board.two { grid-template-columns: 1fr; } .stats { display: none; } }
 .srcb{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:.9rem;background:#EEF2FF;color:#3730A3}.srcb.pk{background:#ECFDF5;color:#047857}.srcb.ct{background:#F3F4F6;color:#111}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
@@ -227,7 +228,9 @@ function card(o) {
   const etaTxt = o.status === 'ready' || (o.scheduled_for && o.status === 'pending' && left > 30) ? '' : left == null ? '' : left >= 0
     ? `<span class="eta">⏱ ${left} ${t('min_short')} ${t('remaining')}</span>` : `<span class="eta late">⚠ ${-left} ${t('min_short')} ${t('late')}</span>`;
   let actions = '';
-  if (o.status === 'pending') actions = `
+  if (o.status === 'pending' && R.skip_preparing) actions = `
+    <div class="actions"><button class="btn primary" data-act="ready" data-id="${o.id}">✓ ${LX('قبول الطلب', 'Accept order')}</button></div>`;
+  else if (o.status === 'pending') actions = `
     ${far ? '' : `<div class="row spread" style="margin-top:10px"><span class="small muted">${t('prep_minutes')}</span>
       <span class="stepper"><button data-adj="${o.id}" data-d="-5">−</button><span class="num">${m} ${t('min_short')}</span><button data-adj="${o.id}" data-d="5">+</button></span></div>`}
     <div class="actions"><button class="btn primary" data-act="accept" data-id="${o.id}">✓ ${t('accept')}</button></div>`;
@@ -236,7 +239,7 @@ function card(o) {
       <span class="stepper"><button data-adj="${o.id}" data-d="-5">−</button><span class="num">${m} ${t('min_short')}</span><button data-adj="${o.id}" data-d="5">+</button></span>
       ${adj[o.id] != null ? `<button class="btn sm" data-act="set_time" data-id="${o.id}">${t('save')}</button>` : ''}</div>
     <div class="actions"><button class="btn ok" data-act="ready" data-id="${o.id}">🔔 ${t('mark_ready')}</button></div>`;
-  else actions = `<div class="actions">${waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${o.check_open ? '🍽 ' + LX('تم التقديم', 'Served') : (o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
+  else actions = `<div class="actions">${!R.skip_preparing && waLink(o) ? `<a class="btn" style="background:#25D366;border-color:#25D366;color:#fff" href="${waLink(o)}" target="_blank" rel="noopener">📲 ${t('notify_whatsapp')}</a>` : ''}<button class="btn primary" data-act="complete" data-id="${o.id}">${o.check_open ? '🍽 ' + LX('تم التقديم', 'Served') : R.skip_preparing ? '✓ ' + LX('تم تسليم الطلب', 'Order delivered') : (o.order_type || 'car') === 'car' ? '🚗 ' + t('delivered') : '✓ ' + LX('تم التسليم', 'Handed over')}</button></div>`;
   return `<article class="oc ${cls} ${o.arrived_at ? 'here' : ''} ${far ? 'later' : ''}">
     <div class="row spread"><span class="onum">#${o.order_number}</span><span class="row" style="gap:8px"><span class="small muted">${App.timeAgo(o.created_at)}</span><button class="btn ghost sm" data-print="${o.id}" title="${LX('طباعة', 'Print')}">🖨${Ticket.printed(R.id)[Ticket.printedKey(o)] ? ' ✓' : ''}</button></span></div>
     ${o.scheduled_for && !['ready'].includes(o.status) ? `<div class="sched ${far ? '' : 'due'}"><span>⏰ ${t('pickup_at')} ${esc(whenLabel(o.scheduled_for))}</span>${far ? `<span class="small">${t('in_time').replace('{d}', dur(left))}</span>` : ''}</div>` : ''}
@@ -258,8 +261,11 @@ function card(o) {
 function render() {
   const by = s => orders.filter(o => o.status === s);
   const fill = (id, cid, list) => { $(cid).textContent = list.length; $(id).innerHTML = list.length ? list.map(card).join('') : `<div class="empty small">${t('no_orders')}</div>`; };
-  fill('lNew', 'cNew', by('pending').sort((a, b) => new Date(a.estimated_ready_at || a.created_at) - new Date(b.estimated_ready_at || b.created_at))); fill('lPrep', 'cPrep', by('preparing'));
-  fill('lReady', 'cReady', by('ready').sort((a, b) => (b.arrived_at ? 1 : 0) - (a.arrived_at ? 1 : 0)));
+  const skip = !!R.skip_preparing;
+  document.querySelector('.board').classList.toggle('two', skip); $('lPrep').closest('.col').style.display = skip ? 'none' : '';
+  $('lReady').closest('.col').querySelector('.col-h span').textContent = skip ? LX('بانتظار التسليم', 'To deliver') : t('col_ready');
+  fill('lNew', 'cNew', by('pending').sort((a, b) => new Date(a.estimated_ready_at || a.created_at) - new Date(b.estimated_ready_at || b.created_at))); if (!skip) fill('lPrep', 'cPrep', by('preparing'));
+  fill('lReady', 'cReady', (skip ? orders.filter(o => o.status === 'ready' || o.status === 'preparing') : by('ready')).sort((a, b) => (b.arrived_at ? 1 : 0) - (a.arrived_at ? 1 : 0)));
 }
 
 document.addEventListener('click', async e => {

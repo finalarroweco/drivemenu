@@ -74,7 +74,7 @@ async function fetchOrder() {
 function notifyReady() {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      const r = O.restaurant, title = t('ready_notif_title'), body = App.L(r, 'name') + ' · #' + O.order_number + ' — ' + t('ready_msg');
+      const r = O.restaurant, acc = r.skip_preparing, title = acc ? (App.lang === 'ar' ? 'تم قبول طلبك' : 'Order accepted') : t('ready_notif_title'), body = App.L(r, 'name') + ' · #' + O.order_number + ' — ' + (acc ? (App.lang === 'ar' ? 'رح نوصّلك طلبك أول ما يجهز.' : 'We will bring it as soon as it is ready.') : t('ready_msg'));
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body }));
       else new Notification(title, { body });
     }
@@ -129,7 +129,8 @@ function render() {
   const idx = order.indexOf(o.status);
   const left = App.minutesLeft(o.estimated_ready_at, offset);
   let hero;
-  if (o.status === 'ready') hero = `<div class="hero ready pulse"><div style="font-size:3rem">✅</div><div class="st">${t('status_ready')}</div><p style="margin:6px 0 0">${t('ready_msg')}</p></div>`;
+  if (o.status === 'ready' && r.skip_preparing) hero = `<div class="hero ready"><div style="font-size:3rem">👍</div><div class="st">${App.lang === 'ar' ? 'تم قبول طلبك' : 'Your order is accepted'}</div><p style="margin:6px 0 0">${App.lang === 'ar' ? 'رح نوصّلك طلبك أول ما يجهز.' : 'We will bring your order as soon as it is ready.'}</p></div>`;
+  else if (o.status === 'ready') hero = `<div class="hero ready pulse"><div style="font-size:3rem">✅</div><div class="st">${t('status_ready')}</div><p style="margin:6px 0 0">${t('ready_msg')}</p></div>`;
   else if (o.status === 'open') hero = `<div class="hero"><div style="font-size:3rem">🍽</div><div class="st">${App.lang === 'ar' ? 'بالعافية! الفاتورة مفتوحة' : 'Enjoy! Your bill is open'}</div><p style="margin:6px 0 0;opacity:.85">${App.lang === 'ar' ? 'تقدر تطلب كمان، والحساب لما تخلص.' : 'Order more anytime; pay when you finish.'}</p></div>`;
   else if (o.status === 'cancelled') hero = `<div class="hero cancelled"><div class="st">${t('status_cancelled')}</div></div>`;
   else if (o.status === 'completed') hero = `<div class="hero"><div style="font-size:3rem">🙏</div><div class="st">${t('status_completed')}</div></div>`;
@@ -149,7 +150,7 @@ function render() {
     ${hero}
     ${['pending', 'preparing'].includes(o.status) && 'Notification' in window && Notification.permission !== 'denied'
       ? `<button class="btn block" id="btnNotify" style="margin-top:12px" ${Notification.permission === 'granted' ? 'disabled' : ''}>${t(Notification.permission === 'granted' ? 'notify_on' : 'notify_me')}</button>` : ''}
-    ${idx >= 0 ? `<div class="steps">${['status_pending', 'status_preparing', 'col_ready', 'status_completed'].map((k, i) => `<div class="stp ${i <= idx ? 'done' : ''}"><i>${i <= idx ? '✓' : i + 1}</i>${t(k)}</div>`).join('')}</div>` : ''}
+    ${idx >= 0 ? `<div class="steps">${(r.skip_preparing ? [['pending', t('status_pending')], ['ready', App.lang === 'ar' ? 'تم القبول' : 'Accepted'], ['completed', t('status_completed')]] : [['pending', t('status_pending')], ['preparing', t('status_preparing')], ['ready', t('col_ready')], ['completed', t('status_completed')]]).map(([st, label], i, arr) => { const di = arr.findIndex(x => x[0] === (o.status === 'preparing' && r.skip_preparing ? 'pending' : o.status)); return `<div class="stp ${i <= di ? 'done' : ''}"><i>${i <= di ? '✓' : i + 1}</i>${label}</div>`; }).join('')}</div>` : ''}
     ${showHere ? (o.arrived_at
       ? `<div class="card flat" style="margin-top:16px;text-align:center;background:var(--ok-soft);border-color:transparent;color:var(--ok);font-weight:700">📍 ${t('arrived_thanks')}</div>`
       : `<div class="card flat" style="margin-top:16px"><div class="row"><input id="spot" placeholder="${t('parking_spot')}" value="${esc(o.parking_spot || '')}" dir="ltr"><button class="btn primary lg" id="btnHere">📍 ${t('im_here')}</button></div></div>`) : ''}
