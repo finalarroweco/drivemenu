@@ -694,6 +694,9 @@ function zHTML(s) {
     <div class="row2"><span>${x('since')}</span><span>${f(s.opened_at)}</span></div><div class="row2"><span>→</span><span>${f(s.closed_at)}</span></div>
     <div class="hr"></div>
     <div class="row2"><span>${x('orders')}</span><span>${s.orders}</span></div><div class="row2"><span>${x('cancelled')}</span><span>${s.cancelled}</span></div>
+    ${s.pos_orders != null ? `<div class="hr"></div><div class="row2"><span>${LX('نقطة البيع', 'POS')} (${s.pos_orders})</span><span>${money(s.pos_sales)}</span></div><div class="row2"><span>${LX('طلبات السيارات والأونلاين', 'Drive-thru & online')} (${s.online_orders})</span><span>${money(s.online_sales)}</span></div>` : ''}
+    ${Number(s.unpaid_orders) ? `<div class="row2 b"><span>⚠ ${LX('طلبات لسا ما انحصّلت', 'Orders not collected yet')} (${s.unpaid_orders})</span><span>${money(s.unpaid_total)}</span></div>` : ''}
+    <div class="hr"></div>
     <div class="row2"><span>${x('cash_sales')}</span><span>${money(s.cash_sales)}</span></div><div class="row2"><span>${x('card_sales')}</span><span>${money(s.card_sales)}</span></div>
     <div class="row2 b"><span>${x('total_sales')}</span><span>${money(s.total_sales)}</span></div>
     ${Number(s.discounts) ? `<div class="row2"><span>${x('discount')}</span><span>${money(s.discounts)}</span></div>` : ''}${Number(s.vat) ? `<div class="row2"><span>${x('vat')}</span><span>${money(s.vat)}</span></div>` : ''}
@@ -704,7 +707,7 @@ function zHTML(s) {
 $('btnClose').onclick = async () => {
   await refreshShift(); const s = shift;
   modal(`<h2 style="margin:0">🔒 ${x('close_shift')}</h2>
-    <table class="zt" style="width:100%;margin:10px 0"><tr><td>${x('orders')}</td><td>${s.orders}</td></tr><tr><td>${x('cash_sales')}</td><td>${money(s.cash_sales)}</td></tr><tr><td>${x('card_sales')}</td><td>${money(s.card_sales)}</td></tr>
+    <table class="zt" style="width:100%;margin:10px 0"><tr><td>${x('orders')}</td><td>${s.orders}</td></tr>${s.pos_orders != null ? `<tr><td>${LX('نقطة البيع', 'POS')} (${s.pos_orders})</td><td>${money(s.pos_sales)}</td></tr><tr><td>${LX('طلبات السيارات والأونلاين', 'Drive-thru & online')} (${s.online_orders})</td><td>${money(s.online_sales)}</td></tr>` : ''}${Number(s.unpaid_orders) ? `<tr><td style="color:var(--warn)"><b>⚠ ${LX('طلبات لسا ما انحصّلت', 'Not collected yet')} (${s.unpaid_orders})</b></td><td style="color:var(--warn)">${money(s.unpaid_total)}</td></tr>` : ''}<tr><td>${x('cash_sales')}</td><td>${money(s.cash_sales)}</td></tr><tr><td>${x('card_sales')}</td><td>${money(s.card_sales)}</td></tr>
       <tr><td>${x('opening')}</td><td>${money(s.opening_cash)}</td></tr><tr><td><b>${x('expected')}</b></td><td>${money(s.expected_cash)}</td></tr></table>
     <label class="field"><span>${x('counted_cash')}</span><input id="cnt" type="number" step="0.001" min="0" class="bigin" dir="ltr" value="${Number(s.expected_cash).toFixed(3)}"></label>
     <div class="change" id="dif" style="margin-top:8px"></div>
