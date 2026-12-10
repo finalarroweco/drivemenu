@@ -52,17 +52,23 @@
     const paid = o.payment_status === 'paid';
     return `<div class="box c">${paid ? LX('مدفوع', 'PAID') + (o.payment_method === 'card' ? ' · ' + LX('بطاقة', 'card') : o.payment_method === 'cash' ? ' · ' + LX('نقدي', 'cash') : '') : (o.check_open ? LX('فاتورة مفتوحة', 'Open bill') : LX('الدفع عند الاستلام', 'Pay on pickup') + (o.payment_method === 'card' ? ' · ' + LX('بطاقة', 'card') : ' · ' + LX('نقدي', 'cash')))} · ${money(o.total, o.currency)}</div>`;
   }
-  function kitchen(o, R) {
-    return `<div class="tk">
-      <div class="c sm">${esc(App.L(R, 'name'))} · ${LX('المطبخ', 'KITCHEN')}</div>
-      <div class="c num">#${o.order_number}</div>
-      <div class="c">${source(o)}</div>
-      ${o.scheduled_for ? `<div class="box c">⏰ ${LX('موعد الاستلام', 'Pickup at')} ${esc(when(o.scheduled_for, R.timezone))}</div>` : ''}
-      <div class="c sm">${esc(when(o.created_at, R.timezone))}${o.estimated_minutes ? ` · ⏱ ${o.estimated_minutes} ${LX('د', 'min')}` : ''}</div>
-      <div class="hr2"></div>${itemsHTML(o, false)}<div class="hr2"></div>
-      ${o.notes ? `<div class="box">✎ ${esc(o.notes)}</div>` : ''}
-      ${o.customer_name || o.customer_phone ? `<div>${esc(o.customer_name || '')}${o.customer_phone ? ` · <span dir="ltr">${esc(o.customer_phone)}</span>` : ''}</div>` : ''}
-      ${o.check_open ? '' : payLine(o)}
+  function kitchen(o, R, cfg) {
+    const paid = o.payment_status === 'paid', meth = o.payment_method === 'card' ? LX('بطاقة', 'Card') : o.payment_method === 'cash' ? LX('نقدي', 'Cash') : '';
+    return `<div class="rx kt${cfg && cfg.paper === 58 ? ' w58' : ''}" dir="${App.lang === 'ar' ? 'rtl' : 'ltr'}">
+      ${R.logo_url ? `<img class="logo" style="width:16mm;height:16mm" src="${esc(R.logo_url)}" alt="">` : ''}
+      <div class="nm" style="font-size:15px">${esc(App.L(R, 'name'))}</div>
+      <div class="ttl">${LX('تذكرة المطبخ', 'Kitchen ticket')}</div>
+      <div style="text-align:center;font-size:${cfg && cfg.size === 'large' ? 46 : 38}px;font-weight:700;line-height:1.05;direction:ltr">#${esc(o.order_number)}</div>
+      <div style="text-align:center;margin:1.5mm 0">${source(o)}</div>
+      ${o.scheduled_for ? `<div class="st">⏰ ${LX('موعد الاستلام', 'Pickup at')} ${esc(when(o.scheduled_for, R.timezone))}</div>` : ''}
+      <div class="sub">${esc(dt(o.created_at, R.timezone, 'date'))} · ${esc(dt(o.created_at, R.timezone, 'time'))}</div>
+      <table><thead><tr><th class="q">${LX('الكمية', 'Qty')}</th><th>${LX('الصنف', 'Item')}</th></tr></thead><tbody>
+        ${lines(o).map(i => `<tr><td class="q" style="font-size:16px">${i.qty}</td><td style="font-size:15px">${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="op" style="font-size:12px;color:#000">${esc(App.optsGroup(i.options).join(' · '))}</div>` : ''}${i.note ? `<div class="op" style="font-size:12px;color:#000;font-weight:700">✎ ${esc(i.note)}</div>` : ''}</td></tr>`).join('')}
+      </tbody></table>
+      ${o.notes ? `<div class="st" style="text-align:start;padding:1mm 2mm">✎ ${esc(o.notes)}</div>` : ''}
+      ${o.customer_name || o.customer_phone ? `<div class="r" style="margin-top:1.5mm"><span>${LX('الزبون', 'Customer')}</span><span>${esc(o.customer_name || '')}${o.customer_phone ? ` · ${esc(o.customer_phone)}` : ''}</span></div>` : ''}
+      ${o.check_open ? '' : `<div class="grand" style="font-size:14px"><span>${paid ? LX('مدفوع ✓', 'PAID ✓') : LX('الدفع عند الاستلام', 'Pay on pickup')}${meth ? ' · ' + meth : ''}</span><span>${money(o.total, o.currency || R.currency)}</span></div>`}
+      <div class="dm"><b>${LX('شكراً لاستخدامكم درايف منيو', 'Thank you for using DriveMenu')}</b><span dir="ltr">www.drivemenu.app</span></div>
     </div>`;
   }
   // Customer receipt: one design for the cashier screen and the POS.
@@ -80,11 +86,13 @@
     .rx .meta{display:grid;grid-template-columns:1fr 1fr;gap:1.2mm 3mm;font-size:11.5px;font-weight:700}
     .rx .meta .k{display:block;font-size:10px;font-weight:500;color:#444}
     .rx .meta .w{grid-column:1/-1}
+    .rx .src{font-size:16px;font-weight:700}
+    .rx .box{border:1.5px solid #000;border-radius:1.5mm;padding:.5mm 2mm;font-weight:700;margin:1mm auto;display:inline-block}
     .rx .plate{display:inline-block;border:1.5px solid #000;border-radius:3px;padding:0 4px;direction:ltr}
     .rx table{width:100%;border-collapse:collapse;margin-top:2.5mm}
     .rx th{font-size:10.5px;font-weight:700;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:.8mm 0;text-align:start}
     .rx td{padding:1.3mm 0;vertical-align:top;border-bottom:1px dashed #999;font-weight:700}
-    .rx .q{width:9mm;text-align:center}
+    .rx .q,.rx th.q{width:11mm;text-align:center}
     .rx .p{width:17mm;text-align:end;white-space:nowrap;direction:ltr}
     .rx th.p{direction:inherit}
     .rx .op{font-size:10.5px;font-weight:500;color:#333}
@@ -168,8 +176,8 @@
     if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
     const old = document.getElementById('tk-css'); if (old) old.remove();
     document.head.insertAdjacentHTML('beforeend', css(cfg));
-    area.className = ''; area.innerHTML = jobs.map(j => j.kind === 'receipt' ? receipt(j.order, R, cfg) : kitchen(j.order, R)).join('');
-    if (jobs.some(j => j.kind === 'receipt')) ready(area).then(() => window.print()); else setTimeout(() => window.print(), 60);
+    area.className = ''; area.innerHTML = jobs.map(j => j.kind === 'receipt' ? receipt(j.order, R, cfg) : kitchen(j.order, R, cfg)).join('');
+    ready(area).then(() => window.print());
   }
   // per-device settings
   const DEF = { auto: 'off', kitchen: 1, receipt: 0, paper: 80, size: 'normal' };
