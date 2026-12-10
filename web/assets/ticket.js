@@ -66,7 +66,7 @@
         ${lines(o).map(i => `<tr><td class="q" style="font-size:16px">${i.qty}</td><td style="font-size:15px">${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="op" style="font-size:12px;color:#000">${esc(App.optsGroup(i.options).join(' · '))}</div>` : ''}${i.note ? `<div class="op" style="font-size:12px;color:#000;font-weight:700">✎ ${esc(i.note)}</div>` : ''}</td></tr>`).join('')}
       </tbody></table>
       ${o.notes ? `<div class="st" style="text-align:start;padding:1mm 2mm">✎ ${esc(o.notes)}</div>` : ''}
-      ${o.customer_name || o.customer_phone ? `<div class="r" style="margin-top:1.5mm"><span>${LX('الزبون', 'Customer')}</span><span>${esc(o.customer_name || '')}${o.customer_phone ? ` · ${esc(o.customer_phone)}` : ''}</span></div>` : ''}
+      ${o.customer_name || o.customer_phone ? `<div class="r" style="margin-top:1.5mm"><span>${LX('الزبون', 'Customer')}</span><span>${[esc(o.customer_name || ''), o.customer_phone ? esc(o.customer_phone) : ''].filter(Boolean).join(' · ')}</span></div>` : ''}
       ${o.check_open ? '' : `<div class="grand" style="font-size:14px"><span>${paid ? LX('مدفوع ✓', 'PAID ✓') : LX('الدفع عند الاستلام', 'Pay on pickup')}${meth ? ' · ' + meth : ''}</span><span>${money(o.total, o.currency || R.currency)}</span></div>`}
       <div class="dm"><b>${LX('شكراً لاستخدامكم درايف منيو', 'Thank you for using DriveMenu')}</b><span dir="ltr">www.drivemenu.app</span></div>
     </div>`;
