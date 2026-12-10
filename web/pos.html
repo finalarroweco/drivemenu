@@ -144,7 +144,10 @@ const x = k => (X[App.lang] || X.ar)[k] || X.ar[k] || k;
 const LX = (a, b) => (App.lang === 'ar' ? a : b);
 const money = v => App.money(v, R ? R.currency : 'OMR');
 let R = null, cats = [], items = [], shift = null, cart = [], cat = 'all', q = '', unpaid = [], channel = null;
-let meta = { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: false }, custHint = '';
+// 'send to kitchen' stays as the cashier last set it on this device; before that, the restaurant's default
+function kitDefault() { let v = null; try { v = localStorage.getItem('pos-send-kitchen'); } catch (e) {} return v === null ? !!(R && R.pos_send_kitchen) : v === '1'; }
+function newMeta() { return { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: kitDefault() }; }
+let meta = newMeta(), custHint = '';
 let view = new URLSearchParams(location.search).get('view') === 'tables' ? 'tables' : 'sale', hasPos = false, hasTables = false, tables = [], checks = [], curCheck = null, checkDisc = 0;
 let printKitchen = false; try { printKitchen = localStorage.getItem('pos-kitchen') === '1'; } catch (e) {}
 let autoPrint = true; try { autoPrint = localStorage.getItem('pos-autoprint') !== '0'; } catch (e) {}
@@ -160,6 +163,7 @@ async function init() {
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('pos-r');
   R = list.find(r => r.id === want) || list[0];
   localStorage.setItem('pos-r', R.id);
+  if (!cart.length) meta = newMeta();
   if (list.length > 1) {
     $('rSel').classList.remove('hidden');
     $('rSel').innerHTML = list.map(r => `<option value="${r.id}" ${r.id === R.id ? 'selected' : ''}>${esc(App.L(r, 'name'))}</option>`).join('');
@@ -238,7 +242,7 @@ function renderPos() {
       <div class="cart-f" id="cartF"></div>
     </aside></div>`;
   $('q').oninput = e => { q = e.target.value.trim().toLowerCase(); renderItems(); };
-  $('clear').onclick = () => { cart = []; meta = { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: false }; custHint = ''; renderCart(); };
+  $('clear').onclick = () => { cart = []; meta = newMeta(); custHint = ''; renderCart(); };
   bindTabs(); renderCats(); renderItems(); renderCart();
 }
 function renderCats() {
@@ -411,7 +415,7 @@ function renderCart() {
   $('mTable').oninput = e => meta.table_label = e.target.value;
   $('mName').oninput = e => meta.customer_name = e.target.value;
   $('mPhone').oninput = e => { meta.customer_phone = e.target.value; clearTimeout(window._cpT); window._cpT = setTimeout(lookupCustomer, 400); };
-  $('mKit').onchange = e => meta.send_to_kitchen = e.target.checked;
+  $('mKit').onchange = e => { meta.send_to_kitchen = e.target.checked; try { localStorage.setItem('pos-send-kitchen', e.target.checked ? '1' : '0'); } catch (er) {} };
   $('mDisc').onchange = e => { meta.discount = Number(e.target.value) || 0; renderCart(); };
   $('payCash').onclick = () => cashModal();
   $('payCard').onclick = () => submitSale('card', null);
@@ -625,7 +629,7 @@ async function submitSale(method, tendered) {
   if (error && isNetErr(error)) { data = queueSale(payload, T, method, tendered); error = null; }
   if (error) { App.toast(App.errMsg(error), 'bad'); renderCart(); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   const sale = { ...data, method, lines: cart.map(l => ({ name: App.L(l.item, 'name'), opts: optLabel(l.item, l.opts), qty: l.qty, total: l.unit * l.qty })), table_label: meta.table_label, customer_name: meta.customer_name };
-  cart = []; meta = { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: false }; custHint = '';
+  cart = []; meta = newMeta(); custHint = '';
   renderCart(); if (!data.offline) refreshShift();
   receiptModal(sale);
   if (autoPrint) printReceipt(sale);
