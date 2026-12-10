@@ -169,6 +169,7 @@ async function init() {
   R = list.find(r => r.id === want) || list[0];
   localStorage.setItem('pos-r', R.id);
   ROLE = ((mem || []).find(m => m.restaurants && m.restaurants.id === R.id) || {}).role;
+  if (ROLE === 'waiter') { location.href = '/waiter?r=' + R.id; return; }
   if (!cart.length) meta = newMeta();
   if (list.length > 1) {
     $('rSel').classList.remove('hidden');

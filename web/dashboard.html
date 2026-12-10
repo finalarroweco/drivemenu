@@ -158,6 +158,7 @@ async function loadMems(selectId) {
   const m = mems.find(x => x.restaurants.id === want) || mems[0];
   if (R && R.id !== m.restaurants.id) { stopOrdersLive(); seenOrders = null; }
   R = m.restaurants; role = m.role; localStorage.setItem('dash-r', R.id);
+  if (role === 'waiter') { location.href = '/waiter?r=' + R.id; return; }
   { const { data: sv } = await sb.from('restaurant_services').select('service,active,until').eq('restaurant_id', R.id);
     SVR = sv || []; SV = new Set(SVR.filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service)); }
   if (!allowedTab(tab)) tab = role === 'cashier' ? 'orders' : 'home';
@@ -917,9 +918,9 @@ async function paneStaff() {
   if (error) return App.toast(App.errMsg(error), 'bad');
   $('pane').innerHTML = `<div class="card" style="max-width:720px"><p class="muted">${t('staff_hint')}</p>
     <form id="fs" class="row wrap" style="margin-bottom:12px"><input name="email" type="email" required placeholder="${t('email')}" dir="ltr" style="flex:1;min-width:200px;width:auto">
-      <select name="role" style="width:auto"><option value="cashier">${t('cashier')}</option><option value="accountant">${LX('محاسب (يشوف المبيعات والتقارير بس)', 'Accountant (sales and reports only)')}</option><option value="owner">${t('owner')}</option></select>
+      <select name="role" style="width:auto"><option value="cashier">${t('cashier')}</option><option value="waiter">${LX('ويتر (شاشة تسليم الطلبات بس)', 'Waiter (hand-over screen only)')}</option><option value="accountant">${LX('محاسب (يشوف المبيعات والتقارير بس)', 'Accountant (sales and reports only)')}</option><option value="owner">${t('owner')}</option></select>
       <button class="btn primary">${t('add_staff')}</button></form>
-    <table><tbody>${(data || []).map(m => `<tr><td dir="ltr" style="text-align:start">${esc(m.email)}</td><td><span class="badge ${m.role === 'owner' ? 'brand' : m.role === 'accountant' ? 'info' : ''}">${m.role === 'accountant' ? LX('محاسب', 'Accountant') : t(m.role)}</span></td>
+    <table><tbody>${(data || []).map(m => `<tr><td dir="ltr" style="text-align:start">${esc(m.email)}</td><td><span class="badge ${m.role === 'owner' ? 'brand' : m.role === 'accountant' ? 'info' : ''}">${m.role === 'accountant' ? LX('محاسب', 'Accountant') : m.role === 'waiter' ? LX('ويتر', 'Waiter') : t(m.role)}</span></td>
       <td style="text-align:end">${m.user_id !== R.owner_id ? `<button class="btn ghost sm danger" data-rm="${m.user_id}">${t('delete')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   $('fs').onsubmit = async e => {
     e.preventDefault(); const f = e.target;

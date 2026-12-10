@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waiter · DriveMenu</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#E2552B">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="preload" href="/assets/fonts/Tajawal-Medium.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/assets/font-staff.css">
+<link rel="icon" type="image/svg+xml" href="/icons/logo.svg">
+<style>
+  body { background: #F4F1EC; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 40px; }
+  .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 14px; }
+  .hd h1 { margin: 0; font-size: 1.35rem; }
+  .cnt { background: var(--brand); color: #fff; border-radius: 999px; padding: 2px 12px; font-weight: 700; }
+  .oc { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(60,30,10,.06); }
+  .oc.here { border: 2px solid var(--info, #1D4ED8); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .num { font-size: 2rem; font-weight: 800; line-height: 1; direction: ltr; }
+  .car { margin-top: 10px; font-size: 1.15rem; font-weight: 700; }
+  .plate { display: inline-block; border: 2px solid var(--ink); border-radius: 6px; padding: 0 8px; direction: ltr; }
+  .its { margin: 10px 0; padding: 10px 12px; background: #FAF7F2; border-radius: 12px; line-height: 1.8; }
+  .its .op { color: var(--brand); font-size: .85rem; padding-inline-start: 26px; }
+  .amt { display: flex; justify-content: space-between; align-items: center; font-size: 1.15rem; font-weight: 700; margin: 6px 0 12px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btns.one { grid-template-columns: 1fr; }
+  .db { min-height: 64px; border-radius: 16px; border: 0; font: inherit; font-size: 1.1rem; font-weight: 800; color: #fff; cursor: pointer; }
+  .db.cash { background: #1F8A4C; } .db.card { background: #1D4ED8; } .db.paid { background: var(--brand); }
+  .db.sure { outline: 4px solid #F59E0B; outline-offset: 2px; }
+  .db:disabled { opacity: .6; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 10px; }
+</style>
+</head>
+<body>
+<header class="topbar" style="background:#fff"><div class="inner" style="padding:0 14px">
+  <span class="logo"><span class="logo-mark">🚗</span><span id="rName">DriveMenu</span></span>
+  <select id="rSel" class="hidden" style="width:auto"></select>
+  <div class="grow"></div>
+  <button class="btn sm" id="btnSound" aria-label="sound">🔔</button>
+  <button class="langsw" data-lang-toggle aria-label="Language"></button>
+  <button class="btn ghost sm" id="btnOut"></button>
+</div></header>
+<main class="wrap">
+  <div class="hd"><h1 id="ttl"></h1><span class="cnt" id="cnt">0</span></div>
+  <div id="list"><div class="spinner"></div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n-extra.js"></script>
+<script src="/assets/i18n-platform.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/assets/pwa.js"></script>
+<script>
+// Waiter screen: only the orders ready to hand over. Unpaid ones are delivered as cash or card.
+const $ = id => document.getElementById(id), esc = s => App.esc(s == null ? '' : String(s));
+const LX = (a, b) => (App.lang === 'ar' ? a : b);
+let R = null, orders = [], seen = null, soundOn = localStorage.getItem('w-sound') !== 'off', actx = null, armed = null;
+
+function beep() {
+  if (!soundOn) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); [0, .25].forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.25, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + t + .2); o.connect(g).connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + .22); }); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+function labels() {
+  $('ttl').textContent = LX('طلبات جاهزة للتسليم', 'Ready to hand over');
+  $('btnOut').textContent = LX('خروج', 'Log out');
+  $('btnSound').textContent = soundOn ? '🔔' : '🔕';
+}
+
+async function init() {
+  const session = await App.requireAuth(); if (!session) return;
+  const { data: mem } = await sb.from('restaurant_members').select('role, restaurants(*)').eq('user_id', session.user.id);
+  const list = (mem || []).filter(m => m.restaurants);
+  if (!list.length) { location.href = '/dashboard'; return; }
+  const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('waiter-r');
+  const m = list.find(x => x.restaurants.id === want) || list[0];
+  R = m.restaurants; localStorage.setItem('waiter-r', R.id);
+  $('rName').textContent = App.L(R, 'name');
+  if (list.length > 1) {
+    $('rSel').classList.remove('hidden');
+    $('rSel').innerHTML = list.map(x => `<option value="${x.restaurants.id}" ${x.restaurants.id === R.id ? 'selected' : ''}>${esc(App.L(x.restaurants, 'name'))}</option>`).join('');
+    $('rSel').onchange = () => { location.search = '?r=' + $('rSel').value; };
+  }
+  labels(); await load();
+  sb.channel('waiter-' + R.id).on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'restaurant_id=eq.' + R.id }, () => { clearTimeout(window._wt); window._wt = setTimeout(load, 250); }).subscribe();
+  setInterval(load, 20000);
+}
+
+async function load() {
+  const { data, error } = await sb.from('orders')
+    .select('id,order_number,order_type,status,payment_status,payment_method,total,currency,car_plate,car_color,car_make,parking_spot,arrived_at,table_label,customer_name,notes,ready_at,created_at,check_open,order_items(name_ar,name_en,qty,options,note,voided)')
+    .eq('restaurant_id', R.id).eq('status', 'ready').eq('check_open', false).order('ready_at', { ascending: true }).limit(60);
+  if (error) { $('list').innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
+  const ids = new Set((data || []).map(o => o.id));
+  if (seen && [...ids].some(id => !seen.has(id))) beep();
+  seen = ids; orders = data || []; render();
+}
+
+function src(o) {
+  const ty = o.order_type || 'car';
+  if (ty === 'car') return `🚗 ${o.car_plate ? `<span class="plate">${esc(o.car_plate)}</span>` : ''} ${esc([o.car_color, o.car_make].filter(Boolean).join(' · '))}${o.parking_spot ? ` · P ${esc(o.parking_spot)}` : ''}`;
+  if (ty === 'table') return `🍽 ${LX('طاولة', 'Table')} ${esc(o.table_label || '')}`;
+  if (ty === 'pickup') return `🛍 ${LX('استلام', 'Pickup')}${o.customer_name ? ' · ' + esc(o.customer_name) : ''}`;
+  return `🧾 ${LX('كاونتر', 'Counter')}${o.table_label ? ' · ' + esc(o.table_label) : ''}`;
+}
+
+function render() {
+  $('cnt').textContent = orders.length;
+  const list = [...orders].sort((a, b) => (b.arrived_at ? 1 : 0) - (a.arrived_at ? 1 : 0));
+  $('list').innerHTML = list.length ? list.map(o => {
+    const paid = o.payment_status === 'paid';
+    return `<article class="oc ${o.arrived_at ? 'here' : ''}">
+      <div class="top"><span class="num">#${o.order_number}</span>${o.arrived_at ? `<span class="badge info">📍 ${LX('الزبون وصل', 'Customer is here')}</span>` : `<span class="small muted">${App.timeAgo(o.ready_at || o.created_at)}</span>`}</div>
+      <div class="car">${src(o)}</div>
+      <div class="its">${(o.order_items || []).filter(i => !i.voided).map(i => `<div><b>${i.qty}×</b> ${esc(App.L(i, 'name'))}${i.options && i.options.length ? `<div class="op">${App.optsGroup(i.options).map(esc).join(' · ')}</div>` : ''}${i.note ? `<div class="op" style="color:#B45309">📝 ${esc(i.note)}</div>` : ''}</div>`).join('')}</div>
+      ${o.notes ? `<div class="small" style="background:var(--warn-soft);padding:6px 10px;border-radius:8px;margin-bottom:8px">📝 ${esc(o.notes)}</div>` : ''}
+      <div class="amt"><span>${paid ? LX('مدفوع ✓', 'Paid ✓') : LX('حصّل من الزبون', 'Collect')}</span><span class="num" style="font-size:1.4rem">${App.money(o.total, o.currency || R.currency)}</span></div>
+      ${paid
+        ? `<div class="btns one"><button class="db paid" data-d="${o.id}" data-m="paid">✓ ${LX('تم تسليم الطلب', 'Delivered')}</button></div>`
+        : `<div class="btns"><button class="db cash" data-d="${o.id}" data-m="cash">💵 ${LX('تم التسليم · كاش', 'Delivered · Cash')}</button><button class="db card" data-d="${o.id}" data-m="card">💳 ${LX('تم التسليم · فيزا', 'Delivered · Card')}</button></div>`}
+    </article>`;
+  }).join('') : `<div class="empty">✅<br>${LX('ما في طلبات جاهزة هلق', 'No orders ready right now')}</div>`;
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => tap(b));
+}
+
+// first tap arms the button, a second tap within 4 s delivers (no accidental taps)
+async function tap(b) {
+  const key = b.dataset.d + ':' + b.dataset.m;
+  if (armed !== key) {
+    document.querySelectorAll('.db.sure').forEach(x => { x.classList.remove('sure'); x.textContent = x.dataset.t; });
+    armed = key; b.dataset.t = b.textContent; b.classList.add('sure'); b.textContent = LX('اضغط مرة تانية للتأكيد', 'Tap again to confirm');
+    clearTimeout(window._arm); window._arm = setTimeout(() => { if (armed === key) { armed = null; b.classList.remove('sure'); b.textContent = b.dataset.t; } }, 4000);
+    return;
+  }
+  armed = null; b.disabled = true;
+  const { error } = await sb.rpc('waiter_deliver', { p_order: b.dataset.d, p_method: b.dataset.m === 'paid' ? null : b.dataset.m });
+  if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; load(); return; }
+  App.toast(LX('تم التسليم ✓', 'Delivered ✓'), 'ok');
+  orders = orders.filter(o => o.id !== b.dataset.d); seen && seen.delete(b.dataset.d); render();
+}
+
+$('btnSound').onclick = () => { soundOn = !soundOn; localStorage.setItem('w-sound', soundOn ? 'on' : 'off'); labels(); if (soundOn) beep(); };
+$('btnOut').onclick = async () => { await sb.auth.signOut(); location.href = '/'; };
+document.addEventListener('langchange', () => { labels(); render(); });
+App.applyLang();
+init();
+</script>
+</body>
+</html>

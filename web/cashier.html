@@ -154,6 +154,7 @@ async function init() {
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('cashier-r');
   R = list.find(r => r.id === want) || list[0];
   ROLE = ((mem || []).find(m => m.restaurants && m.restaurants.id === R.id) || {}).role;
+  if (ROLE === 'waiter') { location.href = '/waiter?r=' + R.id; return; }
   if (list.length > 1) {
     $('rSel').classList.remove('hidden');
     $('rSel').innerHTML = list.map(r => `<option value="${r.id}" ${r.id === R.id ? 'selected' : ''}>${esc(App.L(r, 'name'))}</option>`).join('');
