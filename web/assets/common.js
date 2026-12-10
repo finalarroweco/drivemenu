@@ -66,6 +66,7 @@
       if (code === 'user_already_exists' || /already registered/i.test(m)) return ar ? 'هالإيميل مسجّل عندنا، سجّل دخول بدل إنشاء حساب' : 'This email is already registered, please log in instead';
       if (code === 'invalid_credentials' || /invalid login credentials/i.test(m)) return ar ? 'الإيميل أو كلمة المرور غلط' : 'Wrong email or password';
       if (code === 'weak_password' || /password should be/i.test(m)) return ar ? 'كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل' : 'Password is too weak, use at least 8 characters';
+      if (m.includes('OWNER_REQUIRED')) return lang === 'ar' ? 'إرجاع أو إلغاء طلب مدفوع بس للمالك' : 'Only the owner can refund or cancel a paid order';
       if (m.includes('MANAGER_REQUIRED')) return lang === 'ar' ? 'هالعملية بدها موافقة المدير' : 'This needs a manager approval';
       if (m.includes('REQUEST_LIMIT')) return lang === 'ar' ? 'أرسلت طلبات كثير، جرّب بعد شوي' : 'Too many requests, try again later';
       if (m.includes('SERVICE_ALREADY_ACTIVE')) return lang === 'ar' ? 'الخدمة مفعّلة عندك' : 'This service is already active';

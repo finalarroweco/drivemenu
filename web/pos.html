@@ -35,6 +35,10 @@
   .it .pr { padding: 2px 10px 10px; color: var(--brand); font-weight: 700; font-size: .9rem; margin-top: auto; }
   .it.off { opacity: .4; }
   .cart { background: #fff; border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .stabs { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+  .stab { flex: none; border: 1px solid var(--line); background: #F4F1EC; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; color: var(--ink); min-height: 36px; }
+  .stab.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .stab.add { padding: 6px 13px; font-size: 1.05rem; }
   .cart-h { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
   .lines { flex: 1; overflow-y: auto; padding: 6px 14px; }
   .ln { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--line); }
@@ -96,6 +100,7 @@
   <button class="btn sm hidden" id="opChip"></button>
   <button class="btn sm hidden" id="oqChip" style="background:#FEF3C7;border-color:#F59E0B;color:#92400E"></button>
   <button class="btn sm hidden" id="btnUnpaid">💵 <span data-x="unpaid_orders"></span> <b id="unpaidN">0</b></button>
+  <button class="btn sm hidden" id="btnSales">🧾 <span data-x="invoices"></span></button>
   <button class="btn sm hidden" id="btnClose">🔒 <span data-x="close_shift"></span></button>
   <button class="langsw" data-lang-toggle aria-label="Language"></button>
 </div></header>
@@ -115,7 +120,7 @@
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 const X = {
-  ar: { unpaid_orders: 'للتحصيل', close_shift: 'إغلاق الوردية', open_shift: 'فتح وردية', opening_cash: 'الكاش في الدرج عند البداية', open: 'افتح الوردية',
+  ar: { invoices: 'الفواتير', unpaid_orders: 'للتحصيل', close_shift: 'إغلاق الوردية', open_shift: 'فتح وردية', opening_cash: 'الكاش في الدرج عند البداية', open: 'افتح الوردية',
     no_pos: 'خدمة نقطة البيع غير مفعّلة لهذا المحل', search: 'ابحث عن صنف…', all: 'الكل', new_sale: 'طلب جديد', empty_cart: 'اختر أصناف من القائمة',
     subtotal: 'المجموع', discount: 'خصم', total: 'الإجمالي', vat_incl: 'شامل ضريبة {r}%', cash: 'نقدي', card: 'بطاقة', table: 'طاولة', customer: 'اسم الزبون',
     to_kitchen: 'إرسال للمطبخ (يطلع بشاشة الكاشير)', tendered: 'المبلغ المستلم', exact: 'المبلغ بالضبط', change: 'الباقي للزبون', confirm: 'تأكيد',
@@ -127,7 +132,7 @@ const X = {
     send_kitchen: 'إرسال للمطبخ', sent: 'بالمطبخ', round: 'دفعة', print_bill: 'طباعة الفاتورة', pay: 'الحساب', checks_on_table: 'فواتير مفتوحة على الطاولة', free: 'فاضية',
     in_kitchen: 'بالمطبخ', ready_st: 'جاهز', served_st: 'مقدّم', kitchen_ticket: 'تذكرة المطبخ', print_kitchen: 'طباعة تذكرة للمطبخ عند الإرسال', nothing_new: 'ما في أصناف جديدة', void_q: 'الصنف وصل المطبخ. إلغاؤه من الفاتورة؟', guests: 'عدد الأشخاص', open_bill: 'فتح الفاتورة', bill: 'فاتورة',
     vat_no: 'الرقم الضريبي', thanks: 'شكراً لزيارتكم', auto_print: 'طباعة تلقائية', counter: 'كاونتر', note: 'ملاحظة', required: 'مطلوب', pick_one: 'اختر واحد', pick_many: 'اختر أكثر من واحد' },
-  en: { unpaid_orders: 'To collect', close_shift: 'Close shift', open_shift: 'Open a shift', opening_cash: 'Cash in drawer at start', open: 'Open shift',
+  en: { invoices: 'Invoices', unpaid_orders: 'To collect', close_shift: 'Close shift', open_shift: 'Open a shift', opening_cash: 'Cash in drawer at start', open: 'Open shift',
     no_pos: 'POS is not active for this restaurant', search: 'Search items…', all: 'All', new_sale: 'New sale', empty_cart: 'Tap items to add them',
     subtotal: 'Subtotal', discount: 'Discount', total: 'Total', vat_incl: 'Incl. {r}% VAT', cash: 'Cash', card: 'Card', table: 'Table', customer: 'Customer name',
     to_kitchen: 'Send to kitchen (shows on cashier board)', tendered: 'Amount received', exact: 'Exact', change: 'Change due', confirm: 'Confirm',
@@ -143,7 +148,7 @@ const X = {
 const x = k => (X[App.lang] || X.ar)[k] || X.ar[k] || k;
 const LX = (a, b) => (App.lang === 'ar' ? a : b);
 const money = v => App.money(v, R ? R.currency : 'OMR');
-let R = null, cats = [], items = [], shift = null, cart = [], cat = 'all', q = '', unpaid = [], channel = null;
+let ROLE = null, R = null, cats = [], items = [], shift = null, cart = [], cat = 'all', q = '', unpaid = [], channel = null;
 // 'send to kitchen' stays as the cashier last set it on this device; before that, the restaurant's default
 function kitDefault() { let v = null; try { v = localStorage.getItem('pos-send-kitchen'); } catch (e) {} return v === null ? !!(R && R.pos_send_kitchen) : v === '1'; }
 function newMeta() { return { table_label: '', customer_name: '', customer_phone: '', discount: 0, send_to_kitchen: kitDefault() }; }
@@ -163,6 +168,7 @@ async function init() {
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('pos-r');
   R = list.find(r => r.id === want) || list[0];
   localStorage.setItem('pos-r', R.id);
+  ROLE = ((mem || []).find(m => m.restaurants && m.restaurants.id === R.id) || {}).role;
   if (!cart.length) meta = newMeta();
   if (list.length > 1) {
     $('rSel').classList.remove('hidden');
@@ -203,7 +209,7 @@ async function loadShift() {
 async function refreshShift() { const { data, error } = await sb.rpc('pos_current_shift', { p_restaurant: R.id }); if (error) return; shift = data; renderChip(); saveCache(); }
 function renderChip() {
   const on = !!shift;
-  $('shiftChip').classList.toggle('hidden', !on); $('btnClose').classList.toggle('hidden', !on); $('btnUnpaid').classList.toggle('hidden', !on || !hasPos);
+  $('shiftChip').classList.toggle('hidden', !on); $('btnClose').classList.toggle('hidden', !on); $('btnSales').classList.toggle('hidden', !on || !hasPos); $('btnUnpaid').classList.toggle('hidden', !on || !hasPos);
   if (!on) return;
   const tm = new Date(shift.opened_at).toLocaleTimeString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' });
   $('shiftChip').innerHTML = `${x('shift')} ${x('since')} ${tm} · ${x('orders')} ${shift.orders}${shift.hidden ? '' : ` · ${x('sales')} <b>${money(shift.total_sales)}</b>`}`;
@@ -237,13 +243,32 @@ function renderPos() {
     <nav class="cats" id="cats"></nav>
     <section class="items"><input class="search" id="q" placeholder="${x('search')}" value="${esc(q)}"><div class="igrid" id="igrid"></div></section>
     <aside class="cart">
-      <div class="cart-h"><b>🧾 ${x('new_sale')}</b><button class="btn ghost sm" id="clear">✕</button></div>
+      <div class="cart-h" style="gap:8px"><div class="stabs" id="saleTabs"></div><button class="btn ghost sm" id="clear" aria-label="${LX('إلغاء هالبيع', 'Discard this sale')}">✕</button></div>
       <div class="lines" id="lines"></div>
       <div class="cart-f" id="cartF"></div>
     </aside></div>`;
   $('q').oninput = e => { q = e.target.value.trim().toLowerCase(); renderItems(); };
-  $('clear').onclick = () => { cart = []; meta = newMeta(); custHint = ''; renderCart(); };
+  $('clear').onclick = () => closeSale(curSale);
   bindTabs(); renderCats(); renderItems(); renderCart();
+}
+// ---------- several sales open at once (tabs) ----------
+let SALES = [{ cart: [], meta: null, hint: '' }], curSale = 0;
+function stashSale() { SALES[curSale] = { cart, meta, hint: custHint }; }
+function loadSale(i) { curSale = i; const t = SALES[i]; cart = t.cart; meta = t.meta || newMeta(); custHint = t.hint || ''; renderCart(); }
+function pickSale(i) { if (i === curSale) return; stashSale(); loadSale(i); }
+function addSale() { stashSale(); SALES.push({ cart: [], meta: newMeta(), hint: '' }); loadSale(SALES.length - 1); }
+function closeSale(i) {
+  if (SALES.length === 1) { cart = []; meta = newMeta(); custHint = ''; stashSale(); renderCart(); return; }
+  if (i === curSale && cart.length && !confirm(LX('في أصناف بهالبيع. أكيد بدك تسكّره؟', 'This sale has items. Close it anyway?'))) return;
+  stashSale(); SALES.splice(i, 1); loadSale(Math.min(i <= curSale ? Math.max(curSale - 1, 0) : curSale, SALES.length - 1));
+}
+function renderSaleTabs() {
+  const el = $('saleTabs'); if (!el) return;
+  el.innerHTML = SALES.map((t, i) => { const c = i === curSale ? cart : t.cart, n = c.reduce((a, l) => a + l.qty, 0);
+    return `<button class="stab ${i === curSale ? 'on' : ''}" data-st="${i}">${LX('بيع', 'Sale')} ${i + 1}${n ? ` · ${n}` : ''}</button>`; }).join('')
+    + `<button class="stab add" id="stAdd" aria-label="${LX('بيع جديد', 'New sale')}">+</button>`;
+  el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => pickSale(+b.dataset.st));
+  $('stAdd').onclick = addSale;
 }
 function renderCats() {
   const list = [{ id: 'all', name_ar: x('all'), name_en: x('all') }].concat(cats.filter(c => items.some(i => i.category_id === c.id)));
@@ -398,6 +423,7 @@ function totals() {
   return { sub, disc, total, vat: Math.round(total * rate / (100 + rate) * 1000) / 1000, rate };
 }
 function renderCart() {
+  renderSaleTabs();
   $('lines').innerHTML = cart.length ? cart.map((l, k) => `<div class="ln"><div class="nm"><b>${esc(App.L(l.item, 'name'))}</b>${optLabel(l.item, l.opts) ? `<div class="op">${esc(optLabel(l.item, l.opts))}</div>` : ''}<span class="small muted num">${money(l.unit)}</span></div>
     <span class="qt"><button data-dec="${k}">−</button><span>${l.qty}</span><button data-inc="${k}">+</button></span><span class="lt num">${money(l.unit * l.qty)}</span></div>`).join('')
     : `<div class="empty small" style="padding:40px 10px">${x('empty_cart')}</div>`;
@@ -630,7 +656,8 @@ async function submitSale(method, tendered) {
   if (error) { App.toast(App.errMsg(error), 'bad'); renderCart(); if (/NO_OPEN_SHIFT/.test(error.message)) loadShift(); return; }
   const sale = { ...data, method, lines: cart.map(l => ({ name: App.L(l.item, 'name'), opts: optLabel(l.item, l.opts), qty: l.qty, total: l.unit * l.qty })), table_label: meta.table_label, customer_name: meta.customer_name };
   cart = []; meta = newMeta(); custHint = '';
-  renderCart(); if (!data.offline) refreshShift();
+  if (SALES.length > 1) { SALES.splice(curSale, 1); loadSale(Math.min(curSale, SALES.length - 1)); } else { stashSale(); renderCart(); }
+  if (!data.offline) refreshShift();
   receiptModal(sale);
   if (autoPrint) printReceipt(sale);
 }
@@ -685,6 +712,52 @@ $('btnUnpaid').onclick = () => {
   document.querySelectorAll('[data-cash]').forEach(b => b.onclick = () => { const o = unpaid.find(z => z.id === b.dataset.cash); cashModal(v => collect(o.id, 'cash', v), Number(o.total)); });
   document.querySelectorAll('[data-card]').forEach(b => b.onclick = () => collect(b.dataset.card, 'card'));
 };
+
+// ---------- invoices: reprint and refund ----------
+const canRefund = () => ROLE === 'owner' || !!R.pos_pin_required;
+function saleFromOrder(o) {
+  return { order_number: o.order_number, created_at: o.created_at, subtotal: o.subtotal, discount: o.discount, total: o.total, vat_amount: o.vat_amount,
+    method: o.payment_status === 'paid' ? o.payment_method : null, tendered: null, change_due: null, table_label: o.table_label, customer_name: o.customer_name,
+    lines: (o.order_items || []).filter(i => !i.voided).map(i => ({ name: App.L(i, 'name'), opts: i.options && i.options.length ? App.optsGroup(i.options).join(' · ') : '', qty: i.qty, total: Number(i.line_total) })) };
+}
+async function salesModal() {
+  modal(`<h2 style="margin:0 0 10px">🧾 ${x('invoices')}</h2><div class="spinner"></div>`);
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const { data, error } = await sb.from('orders').select('id,order_number,order_type,status,payment_status,payment_method,subtotal,discount,total,vat_amount,table_label,car_plate,customer_name,created_at,order_items(name_ar,name_en,qty,options,line_total,voided)')
+    .eq('restaurant_id', R.id).gte('created_at', start.toISOString()).neq('status', 'awaiting_payment').order('created_at', { ascending: false }).limit(80);
+  if (error) { App.toast(App.errMsg(error), 'bad'); closeModal(); return; }
+  const list = data || [], tm = d => new Date(d).toLocaleTimeString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' });
+  const src = o => o.order_type === 'car' ? '🚗 ' + esc(o.car_plate || '') : o.order_type === 'table' ? '🍽 ' + esc(o.table_label || '') : o.order_type === 'pickup' ? '🛍' : '🧾';
+  modal(`<div class="row spread"><h2 style="margin:0">🧾 ${x('invoices')} · ${LX('اليوم', 'Today')}</h2><button class="btn ghost sm" id="slX">✕</button></div>
+    <input class="search" id="slQ" placeholder="${LX('رقم الطلب', 'Order number')}" inputmode="numeric" style="margin:10px 0">
+    <div id="slList" style="max-height:60vh;overflow:auto">${list.length ? list.map(o => `<div class="row spread" data-row="${o.order_number}" style="padding:10px 4px;border-bottom:1px solid var(--line);gap:8px;${o.status === 'cancelled' ? 'opacity:.55' : ''}">
+      <div style="min-width:0"><b>#${o.order_number}</b> <span class="small muted">${tm(o.created_at)} · ${src(o)}</span>
+        <div class="small">${o.status === 'cancelled' ? `<span class="badge bad">${o.payment_status === 'refund_pending' || o.payment_status === 'refunded' ? LX('مرتجع', 'Refunded') : LX('ملغي', 'Cancelled')}</span>` : o.payment_status === 'paid' ? `<span class="badge ok">${o.payment_method === 'card' ? x('card') : x('cash')}</span>` : `<span class="badge warn">${LX('غير مدفوع', 'Unpaid')}</span>`}</div></div>
+      <div class="row" style="gap:6px;flex:none"><b class="num">${money(o.total)}</b>
+        <button class="btn sm" data-rp="${o.id}" aria-label="${x('print')}">🖨</button>
+        ${o.status !== 'cancelled' && canRefund() ? `<button class="btn sm danger" data-rf="${o.id}">↩ ${LX('إرجاع', 'Refund')}</button>` : ''}</div></div>`).join('') : `<div class="empty small" style="padding:30px">${LX('ما في فواتير اليوم', 'No invoices today')}</div>`}</div>
+    ${canRefund() ? '' : `<p class="small muted" style="margin-top:10px">${LX('إرجاع الفاتورة بس للمالك.', 'Only the owner can refund an invoice.')}</p>`}`);
+  $('slX').onclick = closeModal;
+  $('slQ').oninput = e => { const v = e.target.value.trim(); document.querySelectorAll('[data-row]').forEach(r => r.style.display = !v || r.dataset.row === v ? '' : 'none'); };
+  document.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => printReceipt(saleFromOrder(list.find(o => o.id === b.dataset.rp))));
+  document.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => refundModal(list.find(o => o.id === b.dataset.rf)));
+}
+function refundModal(o) {
+  modal(`<h2 style="margin:0">↩ ${LX('إرجاع الفاتورة', 'Refund invoice')} #${o.order_number}</h2>
+    <p style="margin:10px 0">${LX('المبلغ', 'Amount')}: <b class="num">${money(o.total)}</b>${o.payment_status === 'paid' ? ` · ${o.payment_method === 'card' ? x('card') : x('cash')}` : ''}</p>
+    <p class="small muted" style="margin:0 0 10px">${o.payment_status === 'paid' && o.payment_method === 'cash' ? LX('رجّع المبلغ للزبون كاش من الدرج. الطلب بينلغى وبينشال من مبيعات الوردية.', 'Give the cash back from the drawer. The order is cancelled and leaves the shift sales.') : LX('الطلب بينلغى وبينشال من المبيعات.', 'The order is cancelled and leaves the sales.')}</p>
+    <label class="field"><span>${LX('سبب الإرجاع', 'Reason')}</span><input id="rfWhy" maxlength="200" required></label>
+    <div class="row" style="margin-top:14px"><button class="btn lg" id="rfC">${x('cancel')}</button><button class="btn danger lg grow" id="rfOk">↩ ${LX('تأكيد الإرجاع', 'Confirm refund')}</button></div>`);
+  $('rfC').onclick = salesModal;
+  $('rfOk').onclick = async () => {
+    const why = $('rfWhy').value.trim(); if (!why) { $('rfWhy').focus(); return; }
+    $('rfOk').disabled = true;
+    const { error } = await rpcA('staff_update_order', { p_order: o.id, p_action: 'cancel', p_minutes: null, p_reason: LX('إرجاع: ', 'Refund: ') + why });
+    if (error) { App.toast(App.errMsg(error), 'bad'); $('rfOk').disabled = false; return; }
+    App.toast(LX('تم إرجاع الفاتورة', 'Invoice refunded'), 'ok'); refreshShift(); salesModal();
+  };
+}
+$('btnSales').onclick = salesModal;
 
 // ---------- close shift ----------
 function zHTML(s) {
