@@ -137,6 +137,7 @@ function render() {
     ? `<div class="hero"><div class="st">${payState ? t('pay_not_completed') : t('pay_confirming')}</div>${payState ? `<button class="btn primary lg" id="btnRetryPay" style="margin-top:12px">💳 ${t('pay_retry')}</button>` : '<div class="spinner" style="border-top-color:#fff"></div>'}</div>`
     : `<div class="hero"><div class="st">${t('status_awaiting_payment')}</div></div>`;
   else if (o.scheduled_for && left > 60) hero = `<div class="hero"><div style="font-size:2.6rem">⏰</div><div class="small" style="opacity:.8">${t('scheduled_for')}</div><div class="st" style="font-size:1.6rem;margin:4px 0">${esc(whenLabel(o.scheduled_for))}</div><div class="small" style="opacity:.8">${t('in_time').replace('{d}', durLabel(left))}</div></div>`;
+  else if (r.show_eta === false) hero = `<div class="hero"><div style="font-size:3rem">${o.status === 'preparing' ? '👨‍🍳' : '🧾'}</div><div class="st">${t('status_' + o.status)}</div><p style="margin:6px 0 0;opacity:.85">${App.lang === 'ar' ? 'رح نبلغك أول ما يجهز طلبك' : 'We will let you know as soon as your order is ready'}</p></div>`;
   else hero = `<div class="hero"><div class="small" style="opacity:.8">${t('ready_in')}</div>${ring(left, Math.min(o.estimated_minutes || left, Math.max(left, 60)))}<div class="st">${t('status_' + o.status)}</div>${o.scheduled_for ? `<div class="small" style="opacity:.8;margin-top:4px">⏰ ${esc(whenLabel(o.scheduled_for))}</div>` : ''}</div>`;
 
   const isCar = !o.order_type || o.order_type === 'car';

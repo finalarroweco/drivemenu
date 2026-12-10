@@ -325,7 +325,7 @@ function saveDraft() {
 
 async function load() {
   if (!slug) { $('root').innerHTML = `<div class="empty">${t('not_found')}</div>`; return; }
-  const { data: r } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_open,is_suspended,subscription_until,base_prep_minutes,timezone,preorder_enabled,preorder_max_hours,kind_ar,kind_en,open_time,close_time,cover_url,location_url,address_ar,address_en').eq('slug', slug).maybeSingle();
+  const { data: r } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_open,is_suspended,subscription_until,base_prep_minutes,timezone,preorder_enabled,preorder_max_hours,show_eta,kind_ar,kind_en,open_time,close_time,cover_url,location_url,address_ar,address_en').eq('slug', slug).maybeSingle();
   if (!r) { $('root').innerHTML = `<div class="empty">${t('not_found')}</div>`; return; }
   R = r;
   if (r.is_suspended) { $('root').innerHTML = `<div class="empty">${t('suspended_msg')}</div>`; return; }
@@ -392,7 +392,7 @@ function render() {
     <div class="meta">
       <span class="${R.is_open ? 'open' : 'shut'}">● ${R.is_open ? LL('مفتوح الآن', 'Open now') : LL('مغلق الآن', 'Closed now')}</span>
       ${R.open_time && R.close_time ? `<span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><bdi>${fmtTime(R.open_time)} – ${fmtTime(R.close_time)}</bdi></span>` : ''}
-      <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg>~${R.base_prep_minutes}+ ${t('minutes')}</span>
+      ${R.show_eta !== false ? `<span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg>~${R.base_prep_minutes}+ ${t('minutes')}</span>` : ''}
       ${(R.location_url || App.L(R, 'address')) ? `<a class="loc" href="${esc(R.location_url || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((R.name_en || R.name_ar) + ' ' + (R.address_en || R.address_ar)))}" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>${esc(App.L(R, 'address') || LL('الموقع', 'Location'))}</a>` : ''}
     </div>
     ${!R.is_open ? `<div class="closed">${t('closed_msg')}</div>` : ''}
@@ -655,8 +655,8 @@ async function placeOrder(e) {
 
 function etaBox() {
   const sched = pending.scheduled_for ? `<span>⏰ ${t('pickup_at')}</span><span><b style="font-size:1.1rem">${esc(slotLabel(pending.scheduled_for))}</b></span>`
-    : `<span>⏱ ${t('est_time')}</span><span><b class="num">${pending.estimated_minutes}</b> ${t('minutes')}</span>`;
-  return `<div class="eta" style="margin:14px 0">${sched}</div>
+    : R.show_eta !== false ? `<span>⏱ ${t('est_time')}</span><span><b class="num">${pending.estimated_minutes}</b> ${t('minutes')}</span>` : '';
+  return `${sched ? `<div class="eta" style="margin:14px 0">${sched}</div>` : '<div style="height:14px"></div>'}
     ${Number(pending.discount) ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(pending.subtotal)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}</span><span class="num">−${money(pending.discount)}</span></div>` : ''}
     <div class="line" style="font-size:1.1rem;border:0;margin-bottom:8px"><b>${t('total')}</b><b class="num">${money(pending.total)}</b></div>`;
 }
