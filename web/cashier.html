@@ -92,7 +92,7 @@
 <script src="/assets/ticket.js"></script>
 <script>
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
-let R = null, orders = [], adj = {}, seen = new Set(), soundOn = localStorage.getItem('dm-sound') !== 'off', audioCtx = null, channel = null, firstLoad = true;
+let ROLE = null, R = null, orders = [], adj = {}, seen = new Set(), soundOn = localStorage.getItem('dm-sound') !== 'off', audioCtx = null, channel = null, firstLoad = true;
 
 // keep ringing while any new order is waiting to be accepted (orders scheduled for later don't ring)
 let quietUntil = 0;
@@ -153,6 +153,7 @@ async function init() {
   if (!list.length) { location.href = '/dashboard'; return; }
   const want = new URLSearchParams(location.search).get('r') || localStorage.getItem('cashier-r');
   R = list.find(r => r.id === want) || list[0];
+  ROLE = ((mem || []).find(m => m.restaurants && m.restaurants.id === R.id) || {}).role;
   if (list.length > 1) {
     $('rSel').classList.remove('hidden');
     $('rSel').innerHTML = list.map(r => `<option value="${r.id}" ${r.id === R.id ? 'selected' : ''}>${esc(App.L(r, 'name'))}</option>`).join('');
@@ -183,6 +184,7 @@ async function fetchOrders() {
 }
 
 async function stats() {
+  if (ROLE !== 'owner') { const st = document.querySelector('.stats'); if (st) st.style.visibility = 'hidden'; return; }
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const { data } = await sb.from('orders').select('total,status').eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready', 'completed']).gte('created_at', start.toISOString());
   const ok = data || [];
