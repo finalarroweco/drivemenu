@@ -86,6 +86,7 @@
   $('authClose').onclick = () => $('authModal').classList.add('hidden');
   $('authSwitch').onclick = e => { e.preventDefault(); mode = mode === 'login' ? 'signup' : 'login'; renderAuth(); };
   document.addEventListener('langchange', renderAuth);
+  const showNote = html => { let n = $('authNote'); if (!n) { n = document.createElement('div'); n.id = 'authNote'; n.style.cssText = 'margin:12px 0;padding:14px 16px;border-radius:14px;background:#FBE4D9;color:#2A1F17;font-size:15px;line-height:1.7'; $('authForm').prepend(n); } n.innerHTML = html; n.hidden = !html; };
   $('authForm').onsubmit = async e => {
     e.preventDefault();
     const email = $('authEmail').value.trim(), password = $('authPass').value; $('authSubmit').disabled = true;
@@ -94,7 +95,9 @@
         const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + '/dashboard' } });
         if (error) throw error;
         if (data.session) { location.href = next; return; }
-        App.toast(App.t('check_email'), 'ok'); mode = 'login'; renderAuth();
+        mode = 'login'; renderAuth(); showNote(App.lang === 'ar'
+          ? `✉️ أرسلنا رابط تأكيد على <b dir="ltr">${App.esc ? App.esc(email) : email}</b>. افتح الإيميل (وافحص الـ Spam) واضغط الرابط، بعدين سجّل دخول هون.`
+          : `✉️ We sent a confirmation link to <b dir="ltr">${App.esc ? App.esc(email) : email}</b>. Open it (check spam too), tap the link, then log in here.`);
       } else { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; location.href = next; }
     } catch (err) { App.toast(App.errMsg(err), 'bad'); } finally { $('authSubmit').disabled = false; }
   };

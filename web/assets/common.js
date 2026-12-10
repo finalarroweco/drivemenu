@@ -58,6 +58,14 @@
         RESTAURANT_CLOSED: 'closed_msg', RESTAURANT_SUSPENDED: 'suspended_msg', NOT_ALLOWED: 'not_admin', CARD_DECLINED: 'card_declined', USER_NOT_FOUND: 'user_not_found',
         CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
+      const code = (e && (e.code || e.error_code)) || '';
+      const ar = lang === 'ar';
+      if (code === 'over_email_send_rate_limit' || /email rate limit|only request this after/i.test(m)) return ar ? 'أرسلنا إيميلات كثير خلال وقت قصير. استنى شوي وافحص إيميلك (والـ Spam) قبل ما تجرّب مرة ثانية' : 'Too many emails sent in a short time. Wait a little and check your inbox (and spam) before trying again';
+      if (code === 'email_not_confirmed' || /email not confirmed/i.test(m)) return ar ? 'لازم تأكّد إيميلك أول: افتح رسالة التأكيد (افحص الـ Spam) واضغط الرابط، بعدين سجّل دخول' : 'Please confirm your email first: open the confirmation message (check spam), tap the link, then log in';
+      if (code === 'email_address_invalid' || /email address .* is invalid/i.test(m)) return ar ? 'ما قدرنا نرسل إيميل لهالعنوان. تأكّد من الإيميل أو تواصل معنا على واتساب' : 'We could not send to this email address. Check it or contact us on WhatsApp';
+      if (code === 'user_already_exists' || /already registered/i.test(m)) return ar ? 'هالإيميل مسجّل عندنا، سجّل دخول بدل إنشاء حساب' : 'This email is already registered, please log in instead';
+      if (code === 'invalid_credentials' || /invalid login credentials/i.test(m)) return ar ? 'الإيميل أو كلمة المرور غلط' : 'Wrong email or password';
+      if (code === 'weak_password' || /password should be/i.test(m)) return ar ? 'كلمة المرور ضعيفة، استخدم 8 أحرف على الأقل' : 'Password is too weak, use at least 8 characters';
       if (m.includes('MANAGER_REQUIRED')) return lang === 'ar' ? 'هالعملية بدها موافقة المدير' : 'This needs a manager approval';
       if (m.includes('REQUEST_LIMIT')) return lang === 'ar' ? 'أرسلت طلبات كثير، جرّب بعد شوي' : 'Too many requests, try again later';
       if (m.includes('SERVICE_ALREADY_ACTIVE')) return lang === 'ar' ? 'الخدمة مفعّلة عندك' : 'This service is already active';
