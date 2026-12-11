@@ -186,7 +186,7 @@ async function fetchOrders() {
 
 async function stats() {
   if (ROLE !== 'owner') { const st = document.querySelector('.stats'); if (st) st.style.visibility = 'hidden'; return; }
-  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const start = App.bizStart(R);
   const { data } = await sb.from('orders').select('total,status').eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready', 'completed']).gte('created_at', start.toISOString());
   const ok = data || [];
   $('stOrders').textContent = ok.length; $('stSales').textContent = App.money(ok.reduce((s, o) => s + Number(o.total), 0), R.currency);

@@ -106,6 +106,12 @@
       if (!data.session) { location.href = '/?login=1&next=' + encodeURIComponent(location.pathname + location.search); return null; }
       return data.session;
     },
+    // start of the restaurant's current business day (its day may end after midnight, e.g. 3 am)
+    bizStart(r) {
+      const h = Number((r && r.day_start_hour) || 0), d = new Date();
+      d.setHours(h, 0, 0, 0); if (Date.now() < d.getTime()) d.setDate(d.getDate() - 1);
+      return d;
+    },
     minutesLeft(iso, serverOffsetMs) {
       if (!iso) return null;
       const now = Date.now() + (serverOffsetMs || 0);

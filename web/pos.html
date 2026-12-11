@@ -723,7 +723,7 @@ function saleFromOrder(o) {
 }
 async function salesModal() {
   modal(`<h2 style="margin:0 0 10px">🧾 ${x('invoices')}</h2><div class="spinner"></div>`);
-  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const start = App.bizStart(R);
   const { data, error } = await sb.from('orders').select('id,order_number,order_type,status,payment_status,payment_method,subtotal,discount,total,vat_amount,table_label,car_plate,customer_name,created_at,order_items(name_ar,name_en,qty,options,line_total,voided)')
     .eq('restaurant_id', R.id).gte('created_at', start.toISOString()).neq('status', 'awaiting_payment').order('created_at', { ascending: false }).limit(80);
   if (error) { App.toast(App.errMsg(error), 'bad'); closeModal(); return; }

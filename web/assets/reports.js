@@ -55,7 +55,8 @@
   const t = k => App.t(k), esc = App.esc;
   const TZ = 'Asia/Muscat';
   const iso = d => d.toLocaleDateString('en-CA', { timeZone: TZ });
-  const todayStr = () => iso(new Date());
+  let SH = 0; // business day ends at this hour (restaurant setting)
+  const todayStr = () => iso(new Date(Date.now() - SH * 36e5));
   const addDays = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const fmtNum = n => Number(n || 0).toLocaleString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-US');
   const dayLabel = s => new Date(s + 'T12:00:00Z').toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -144,6 +145,7 @@
   // ---------------- owner ----------------
   const ownerState = { preset: '7d', from: null, to: null };
   async function renderOwner(el, R) {
+    SH = Number((R && R.day_start_hour) || 0);
     if (!ownerState.from) [ownerState.from, ownerState.to] = presetRange(ownerState.preset);
     const S = ownerState;
     el.innerHTML = rangeBar(S, `<button class="btn sm" id="rpCsv">⬇ ${t('rp_export')}</button>`) + '<div id="rpBody"><div class="spinner"></div></div>';
