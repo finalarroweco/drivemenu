@@ -946,7 +946,7 @@ async function posStaffSection() {
   ]);
   if (error) { host.innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
   const list = staff || [], nm = id => (list.find(z => z.id === id) || {}).name || '—', on = !!(rs && rs.pos_pin_required);
-  const ACT = { discount: ['🏷', 'خصم', 'Discount'], void: ['✕', 'حذف صنف من المطبخ', 'Voided sent item'], cancel: ['🚫', 'إلغاء طلب', 'Cancelled order'], shift_open: ['🔓', 'فتح وردية', 'Shift opened'], shift_close: ['🔒', 'إقفال وردية', 'Shift closed'], pin_failed: ['⚠️', 'رمز غلط', 'Wrong PIN'] };
+  const ACT = { edit_item: ['✎', 'تعديل طلب سيارة', 'Edited a car order'], discount: ['🏷', 'خصم', 'Discount'], void: ['✕', 'حذف صنف من المطبخ', 'Voided sent item'], cancel: ['🚫', 'إلغاء طلب', 'Cancelled order'], shift_open: ['🔓', 'فتح وردية', 'Shift opened'], shift_close: ['🔒', 'إقفال وردية', 'Shift closed'], pin_failed: ['⚠️', 'رمز غلط', 'Wrong PIN'] };
   host.innerHTML = `<div class="card" style="max-width:720px">
     <h2 style="margin-top:0">🔐 ${LX('رموز الكاشير والصلاحيات', 'POS PINs & permissions')}</h2>
     <p class="muted small">${LX('كل موظف بيدخل على الكاشير برمز خاص فيه، وكل بيع بينسجل باسمه. الخصم وحذف صنف انبعت للمطبخ وإلغاء طلب مقبول وإقفال الوردية بدهم رمز مدير.', 'Each staff member signs in to the POS with their own PIN and every sale is recorded under their name. Discounts, voiding sent items, cancelling accepted orders and closing the shift need a manager PIN.')}</p>
@@ -962,7 +962,7 @@ async function posStaffSection() {
   <div class="card" style="max-width:720px"><h2 style="margin-top:0">📋 ${LX('سجل العمليات الحساسة', 'Sensitive actions log')}</h2>
     ${(log || []).length ? log.map(a => { const k = ACT[a.action] || ['•', a.action, a.action], d = a.detail || {};
       return `<div class="row spread" style="padding:8px 0;border-bottom:1px solid var(--line);gap:10px"><div><span>${k[0]}</span> <b>${LX(k[1], k[2])}</b>${a.staff_id ? ` · ${esc(nm(a.staff_id))}` : ''}${a.approved_by && a.approved_by !== a.staff_id ? ` <span class="small" style="color:var(--brand)">✔ ${esc(nm(a.approved_by))}</span>` : ''}
-        <div class="small muted">${[d.item, d.number ? '#' + d.number : '', d.reason, d.difference != null ? LX('فرق الصندوق', 'Cash difference') + ' ' + App.money(d.difference, R.currency) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="small muted">${[d.item ? d.item + (d.from != null ? ` (${d.from} → ${d.to})` : '') : '', d.number ? '#' + d.number : '', d.role === 'cashier' ? LX('كاشير', 'Cashier') : d.role === 'owner' ? LX('المالك', 'Owner') : '', d.reason, d.difference != null ? LX('فرق الصندوق', 'Cash difference') + ' ' + App.money(d.difference, R.currency) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="num" style="text-align:end">${a.amount != null ? `<b>${App.money(a.amount, R.currency)}</b>` : ''}<div class="small muted">${fmtDT(a.created_at)}</div></div></div>`; }).join('') : `<div class="empty small">${LX('ما في عمليات لسا', 'Nothing yet')}</div>`}</div>`;
   const reload = () => { host.remove(); posStaffSection(); };
   $('pinOn').onchange = async e => {

@@ -171,7 +171,7 @@ async function init() {
 }
 
 async function fetchOrders() {
-  const { data, error } = await sb.from('orders').select('*, order_items(name_ar,name_en,qty,options,note,round,sent_at,served_at,voided)')
+  const { data, error } = await sb.from('orders').select('*, order_items(id,name_ar,name_en,qty,unit_price,line_total,options,note,round,sent_at,served_at,voided)')
     .eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready']).order('created_at');
   if (error) { App.toast(App.errMsg(error), 'bad'); return; }
   const fresh = data.filter(o => o.status === 'pending' && !seen.has(o.id));
@@ -257,7 +257,7 @@ function card(o) {
     <div class="row spread" style="margin-top:8px">${o.payment_method === 'cash' && o.payment_status !== 'paid' ? `<span class="badge warn" style="font-size:.9rem">💵 ${t('collect')} ${App.money(o.total, o.currency)}</span>` : `<span class="badge ok">💳 ${t('paid')} ${App.money(o.total, o.currency)}</span>`}${etaTxt}</div>
     ${o.coupon_code ? `<div class="small" style="color:var(--ok);margin-top:4px">🏷 ${esc(o.coupon_code)} · −${App.money(o.discount, o.currency)}</div>` : ''}
     ${actions}
-    <div style="text-align:end;margin-top:6px"><button class="btn ghost sm danger" data-act="cancel" data-id="${o.id}">${t('cancel_order')}</button></div>
+    <div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${!o.check_open && o.payment_status !== 'paid' && (ROLE === 'owner' || ROLE === 'cashier') ? `<button class="btn ghost sm" data-edit="${o.id}">✎ ${LX('تعديل الطلب', 'Edit order')}</button>` : ''}<button class="btn ghost sm danger" data-act="cancel" data-id="${o.id}">${t('cancel_order')}</button></div>
   </article>`;
 }
 
@@ -276,6 +276,8 @@ document.addEventListener('click', async e => {
   if (pb) { const o = orders.find(x => x.id === pb.dataset.print); if (o) printOrders([o]); return; }
   const a = e.target.closest('[data-adj]');
   if (a) { const o = orders.find(x => x.id === a.dataset.adj); adj[o.id] = Math.max(5, Math.min(10080, (adj[o.id] ?? baseMin(o)) + +a.dataset.d)); render(); return; }
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { const o = orders.find(x => x.id === ed.dataset.edit); if (o) editOrder(o); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   let reason = null;
@@ -290,6 +292,49 @@ document.addEventListener('click', async e => {
   if (error) { App.toast(App.errMsg(error), 'bad'); b.disabled = false; return; }
   delete adj[id]; fetchOrders();
 });
+
+// ---------- edit a car / pickup order before hand-over: remove items or lower quantities ----------
+function editOrder(o) {
+  const its = o.order_items.filter(i => !i.voided), want = Object.fromEntries(its.map(i => [i.id, i.qty]));
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  const total = () => its.reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0) - Number(o.discount || 0);
+  const draw = () => {
+    const left = its.filter(i => want[i.id] > 0).length, changed = its.some(i => want[i.id] !== i.qty);
+    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2 style="margin-top:0">✎ ${LX('تعديل الطلب', 'Edit order')} #${o.order_number}</h2>
+      <p class="small muted" style="margin-top:-6px">${LX('شيل صنف أو نقّص الكمية. المبلغ بيتعدّل والزبون بيدفع الجديد عند التسليم.', 'Remove an item or lower its quantity. The total updates and the customer pays the new amount on hand-over.')}</p>
+      ${its.map(i => `<div class="row spread" style="padding:10px 0;border-bottom:1px solid var(--line);gap:10px;${want[i.id] ? '' : 'opacity:.45;text-decoration:line-through'}">
+        <div style="flex:1;min-width:0"><b>${esc(App.L(i, 'name'))}</b>${i.options && i.options.length ? `<div class="small" style="color:var(--brand)">${App.optsGroup(i.options).map(esc).join(' · ')}</div>` : ''}<div class="small muted">${App.money(Number(i.unit_price) * want[i.id], o.currency)}</div></div>
+        <span class="stepper"><button data-q="${i.id}" data-d="-1" aria-label="−" ${want[i.id] ? '' : 'disabled'}>−</button><span class="num">${want[i.id]}</span><button data-q="${i.id}" data-d="1" aria-label="+" ${want[i.id] < i.qty ? '' : 'disabled'}>+</button></span></div>`).join('')}
+      ${left ? '' : `<div class="small" style="background:var(--warn-soft);padding:8px 10px;border-radius:10px;margin-top:10px">${LX('ما بيصير تشيل كل الأصناف. إذا الزبون لغى كل شي، استعمل «إلغاء الطلب».', 'You cannot remove every item. If the customer cancelled everything, use Cancel order.')}</div>`}
+      <label class="field" style="margin-top:12px"><span>${LX('السبب (اختياري)', 'Reason (optional)')}</span><input id="eR" maxlength="120" placeholder="${LX('مثلاً: الزبون غيّر رأيه', 'e.g. customer changed their mind')}"></label>
+      <div class="row spread" style="margin-top:12px"><b>${LX('المبلغ الجديد', 'New total')}: ${App.money(Math.max(total(), 0), o.currency)}</b><span class="small muted">${LX('كان', 'was')} ${App.money(o.total, o.currency)}</span></div>
+      <div class="row" style="gap:8px;margin-top:14px"><div class="grow"></div><button class="btn" id="eX">${t('cancel')}</button><button class="btn primary" id="eS" ${changed && left ? '' : 'disabled'}>${t('save')}</button></div></div>`;
+    const r = bg.querySelector('#eR'); r.value = reason; r.oninput = () => { reason = r.value; };
+    bg.querySelector('#eX').onclick = () => bg.remove();
+    bg.querySelector('#eS').onclick = save;
+  };
+  let reason = '';
+  bg.onclick = e => {
+    if (e.target === bg) { bg.remove(); return; }
+    const q = e.target.closest('[data-q]'); if (!q) return;
+    const it = its.find(i => i.id === q.dataset.q); want[it.id] = Math.max(0, Math.min(it.qty, want[it.id] + +q.dataset.d)); draw();
+  };
+  async function save() {
+    const btn = bg.querySelector('#eS'); btn.disabled = true;
+    let auth = null;
+    for (const i of its.filter(x => want[x.id] !== x.qty).sort((a, b) => want[b.id] - want[a.id])) {
+      const args = { p_item: i.id, p_qty: want[i.id], p_reason: reason || null };
+      let { error } = await sb.rpc('order_edit_item', auth ? { ...args, p_auth: auth } : args);
+      if (error && /MANAGER_REQUIRED/.test(error.message)) {
+        const ap = await PinPad.approve(R.id, LX('تعديل طلب', 'Edit an order')); if (!ap) { btn.disabled = false; return; }
+        auth = { approval: ap }; ({ error } = await sb.rpc('order_edit_item', { ...args, p_auth: auth })); auth = null;
+      }
+      if (error) { App.toast(App.errMsg(error), 'bad'); fetchOrders(); bg.remove(); return; }
+    }
+    App.toast(LX('تم تعديل الطلب', 'Order updated'), 'ok'); bg.remove(); fetchOrders();
+  }
+  draw(); document.body.appendChild(bg);
+}
 
 // ---------- printing (kitchen tickets / receipts) ----------
 function printLabel() {
