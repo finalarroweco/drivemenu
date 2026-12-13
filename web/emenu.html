@@ -71,7 +71,8 @@
     .rfoot { display: none; } .brand .rfoot2 { display: flex !important; gap: 6px; }
     main { padding: 0 16px 30px; } .sec h2 { margin: 0 -16px 14px; padding: 12px 16px; font-size: 1.35rem; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
-    .dt { grid-template-columns: 1fr; } .dt .img { min-height: 220px; } .dt .tx { padding: 22px; }
+    .dbg { padding: 12px; }
+    .dt { grid-template-columns: 1fr; overflow-y: auto; overscroll-behavior: contain; max-height: calc(100dvh - 24px); } .dt .img { min-height: 0; aspect-ratio: 4 / 3; } .dt .tx { padding: 22px; overflow: visible; }
   }
   .rfoot2 { display: none !important; }
 </style>
