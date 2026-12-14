@@ -181,7 +181,7 @@
   }
   // per-device settings
   const DEF = { auto: 'off', kitchen: 1, receipt: 0, paper: 80, size: 'normal' };
-  function cfg(rid) { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('print-cfg-' + rid) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
+  function cfg(rid, R) { const base = Object.assign({}, DEF, R && R.print_auto ? { auto: R.print_auto } : {}); try { return Object.assign(base, JSON.parse(localStorage.getItem('print-cfg-' + rid) || '{}')); } catch (e) { return base; } }
   function saveCfg(rid, c) { try { localStorage.setItem('print-cfg-' + rid, JSON.stringify(c)); } catch (e) {} }
   // what this device already printed (so a reload doesn't print again)
   function printedKey(o) { return o.id + (o.check_open ? ':' + [...new Set(lines(o).map(i => i.round || 1))].join('-') : ''); }
