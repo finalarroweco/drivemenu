@@ -325,7 +325,7 @@ function saveDraft() {
 
 async function load() {
   if (!slug) { $('root').innerHTML = `<div class="empty">${t('not_found')}</div>`; return; }
-  const { data: r } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_open,is_suspended,subscription_until,base_prep_minutes,timezone,preorder_enabled,preorder_max_hours,show_eta,kind_ar,kind_en,open_time,close_time,cover_url,location_url,address_ar,address_en').eq('slug', slug).maybeSingle();
+  const { data: r } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_open,is_suspended,subscription_until,base_prep_minutes,timezone,preorder_enabled,preorder_max_hours,show_eta,kind_ar,kind_en,open_time,close_time,cover_url,location_url,address_ar,address_en,vat_rate,vat_inclusive').eq('slug', slug).maybeSingle();
   if (!r) { $('root').innerHTML = `<div class="empty">${t('not_found')}</div>`; return; }
   R = r;
   if (r.is_suspended) { $('root').innerHTML = `<div class="empty">${t('suspended_msg')}</div>`; return; }
@@ -541,7 +541,7 @@ function renderSheet() {
     if (!lines.length) { closeSheet(); return; }
     saveDraft();
     const car = Object.assign({}, getCar(), draft);
-    const sub = cartTotal(), disc = couponDiscount(sub);
+    const sub = cartTotal(), disc = couponDiscount(sub), VT = App.vatCalc(R, sub - disc);
     const canSched = R.preorder_enabled !== false && mode !== 'table';
     if (!canSched) when = 'now';
     const sl = canSched && when === 'later' ? slots() : [];
@@ -554,7 +554,8 @@ function renderSheet() {
       <div style="margin:10px 0 16px">${lines.map(l => `<div class="line"><div><b>${esc(App.L(l.item, 'name'))}</b>${optsLabel(l.item, l.opts) ? `<div class="small">${esc(optsLabel(l.item, l.opts))}</div>` : ''}${l.note ? `<div class="small muted">📝 ${esc(l.note)}</div>` : ''}<div class="small muted num">${money(l.unit)}</div></div>
         <div class="row"><span class="qty"><button data-dec="${esc(l.key)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.key)}">+</button></span><b class="num" style="min-width:80px;text-align:end">${money(l.unit * l.qty)}</b></div></div>`).join('')}
         ${disc ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(sub)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}</span><span class="num">−${money(disc)}</span></div>` : ''}
-        <div class="line" style="border:0;font-size:1.1rem"><b>${t('total')}</b><b class="num">${money(sub - disc)}</b></div>
+        ${VT.excl ? `${disc ? '' : `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(sub)}</span></div>`}<div class="line"><span>${LL('ضريبة القيمة المضافة', 'VAT')} ${VT.rate}%</span><span class="num">${money(VT.vat)}</span></div>` : ''}
+        <div class="line" style="border:0;font-size:1.1rem"><b>${t('total')}</b><b class="num">${money(VT.total)}</b></div>
         ${mode === 'table' ? '' : couponBox}
         <button class="add-more" id="shAddMore" type="button"><span aria-hidden="true">＋</span> ${LL('أضف أصناف ثانية', 'Add more items')}</button></div>
       ${canSched && mode !== 'table' ? `<h3>⏰ ${t('pickup_time')}</h3>
@@ -658,6 +659,7 @@ function etaBox() {
     : R.show_eta !== false ? `<span>⏱ ${t('est_time')}</span><span><b class="num">${pending.estimated_minutes}</b> ${t('minutes')}</span>` : '';
   return `${sched ? `<div class="eta" style="margin:14px 0">${sched}</div>` : '<div style="height:14px"></div>'}
     ${Number(pending.discount) ? `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(pending.subtotal)}</span></div><div class="line" style="color:var(--ok)"><span>${t('discount')}</span><span class="num">−${money(pending.discount)}</span></div>` : ''}
+    ${R.vat_inclusive === false && Number(pending.total) > Number(pending.subtotal) - Number(pending.discount || 0) ? `${Number(pending.discount) ? '' : `<div class="line"><span>${t('subtotal')}</span><span class="num">${money(pending.subtotal)}</span></div>`}<div class="line"><span>${LL('ضريبة القيمة المضافة', 'VAT')} ${Number(R.vat_rate)}%</span><span class="num">${money(Number(pending.total) - Number(pending.subtotal) + Number(pending.discount || 0))}</span></div>` : ''}
     <div class="line" style="font-size:1.1rem;border:0;margin-bottom:8px"><b>${t('total')}</b><b class="num">${money(pending.total)}</b></div>`;
 }
 function couponErr(error) {

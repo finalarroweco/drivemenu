@@ -138,7 +138,7 @@
       <div class="tot">
         <div class="r"><span>${LX('المجموع', 'Subtotal')}</span><span>${mo(m.subtotal)}</span></div>
         ${Number(m.discount) ? `<div class="r"><span>${LX('الخصم', 'Discount')}${m.discountLabel ? ' · ' + esc(m.discountLabel) : ''}</span><span>−${mo(m.discount)}</span></div>` : ''}
-        ${m.vat ? `<div class="r"><span>${LX('ضريبة القيمة المضافة', 'VAT')} ${m.rate ? m.rate + '%' : ''} (${LX('شاملة', 'incl.')})</span><span>${mo(m.vat)}</span></div>` : ''}
+        ${m.vat ? `<div class="r"><span>${LX('ضريبة القيمة المضافة', 'VAT')} ${m.rate ? m.rate + '%' : ''} ${R.vat_inclusive === false ? '' : `(${LX('شاملة', 'incl.')})`}</span><span>${mo(m.vat)}</span></div>` : ''}
       </div>
       <div class="grand"><span>${LX('الإجمالي', 'Total')}</span><span>${mo(m.total)}</span></div>
       ${(m.payRows || []).map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join('')}

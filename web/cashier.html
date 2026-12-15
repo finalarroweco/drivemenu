@@ -297,7 +297,7 @@ document.addEventListener('click', async e => {
 function editOrder(o) {
   const its = o.order_items.filter(i => !i.voided), want = Object.fromEntries(its.map(i => [i.id, i.qty]));
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  const total = () => its.reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0) - Number(o.discount || 0);
+  const total = () => App.vatCalc(R, its.reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0) - Number(o.discount || 0)).total;
   const draw = () => {
     const left = its.filter(i => want[i.id] > 0).length, changed = its.some(i => want[i.id] !== i.qty);
     bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2 style="margin-top:0">✎ ${LX('تعديل الطلب', 'Edit order')} #${o.order_number}</h2>

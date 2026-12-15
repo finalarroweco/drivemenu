@@ -1038,8 +1038,9 @@ function paneSettings() {
     <label class="field"><span>${LX('اليوم ينتهي الساعة (ترقيم الطلبات والتقارير)', 'Business day ends at (order numbers and reports)')}</span><select name="day_start_hour" style="max-width:260px">${[0,1,2,3,4,5,6].map(h => `<option value="${h}" ${Number(R.day_start_hour || 0) === h ? 'selected' : ''}>${h === 0 ? LX('12 بالليل', 'Midnight') : h + LX(' الفجر', ' am')}</option>`).join('')}</select></label>
     <div class="grid2"><label class="field"><span>${t('currency')}</span><select name="currency">${['OMR', 'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'JOD', 'USD'].map(c => `<option ${c === R.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     <label class="field"><span>${t('payment_mode')}</span><select name="payment_mode" disabled><option value="test">${t('mode_test')}</option><option value="live">${t('mode_live')}</option></select></label></div>
-    ${SV.has('pos') ? `<div class="grid2"><label class="field"><span>${LX('نسبة الضريبة % (الأسعار شاملة الضريبة)', 'VAT % (prices include VAT)')}</span><input name="vat_rate" type="number" step="0.01" min="0" max="30" value="${Number(R.vat_rate || 0)}" dir="ltr"></label>
+    ${true ? `<div class="grid2"><label class="field"><span>${LX('نسبة الضريبة %', 'VAT %')}</span><input name="vat_rate" type="number" step="0.01" min="0" max="30" value="${Number(R.vat_rate || 0)}" dir="ltr"></label>
     <label class="field"><span>${LX('الرقم الضريبي (يطلع بالإيصال)', 'VAT number (printed on receipts)')}</span><input name="vat_number" value="${esc(R.vat_number || '')}" dir="ltr"></label></div>
+    <label class="row" style="gap:10px;margin:4px 0 12px"><input type="checkbox" name="vat_inclusive" ${R.vat_inclusive === false ? '' : 'checked'} style="width:auto"><span>${LX('أسعار المنيو شاملة الضريبة (إذا شلت الصح، الضريبة بتنضاف على الطلب بالآخر)', 'Menu prices include VAT (untick to add VAT on top at checkout)')}</span></label>
     <label class="field"><span>${LX('سطر أسفل الإيصال', 'Receipt footer line')}</span><input name="receipt_footer" maxlength="200" value="${esc(R.receipt_footer || '')}"></label>` : ''}
     <label class="field"><span>${t('logo')}</span><input type="file" name="logo" accept="image/*"></label>
     ${R.logo_url ? `<img src="${esc(R.logo_url)}" style="width:72px;height:72px;border-radius:16px;object-fit:cover">` : ''}
@@ -1057,7 +1058,7 @@ function paneSettings() {
         preorder_enabled: f.preorder_enabled.checked, preorder_max_hours: +f.preorder_max_hours.value,
         kind_ar: f.kind_ar.value.trim() || null, kind_en: f.kind_en.value.trim() || null, open_time: f.open_time.value || null, close_time: f.close_time.value || null,
         location_url: (u => !u ? null : /^https?:\/\//i.test(u) ? u.replace(/^http:/i, 'https:') : 'https://' + u)(f.location_url.value.trim()), address_ar: f.address_ar.value.trim() || null, address_en: f.address_en.value.trim() || null, day_start_hour: +f.day_start_hour.value || 0 };
-      if (f.vat_rate) { v.vat_rate = Math.min(Math.max(Number(f.vat_rate.value) || 0, 0), 30); v.vat_number = f.vat_number.value.trim() || null; v.receipt_footer = f.receipt_footer.value.trim() || null; }
+      if (f.vat_rate) { v.vat_rate = Math.min(Math.max(Number(f.vat_rate.value) || 0, 0), 30); v.vat_number = f.vat_number.value.trim() || null; v.receipt_footer = f.receipt_footer.value.trim() || null; v.vat_inclusive = !!f.vat_inclusive.checked; }
       if (!v.accept_card && !v.accept_cash) throw new Error(t('need_one_method'));
       if (f.logo.files[0]) v.logo_url = await uploadImage(f.logo.files[0], 'logo');
       if (f.cover.files[0]) v.cover_url = await uploadImage(f.cover.files[0], 'cover'); else if (f.cover_remove?.checked) v.cover_url = null;

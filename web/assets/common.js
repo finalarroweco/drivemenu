@@ -110,6 +110,10 @@
       return data.session;
     },
     // start of the restaurant's current business day (its day may end after midnight, e.g. 3 am)
+    // net = subtotal - discount. Prices either include VAT (default) or VAT is added on top (vat_inclusive = false).
+    vatCalc(r, net) { const rate = Number((r && r.vat_rate) || 0), excl = !!r && r.vat_inclusive === false && rate > 0, n = Number(net) || 0,
+      vat = rate ? Math.round((excl ? n * rate / 100 : n * rate / (100 + rate)) * 1000) / 1000 : 0;
+      return { rate, excl, vat, total: excl ? Math.round((n + vat) * 1000) / 1000 : n }; },
     bizStart(r) {
       const h = Number((r && r.day_start_hour) || 0), d = new Date();
       d.setHours(h, 0, 0, 0); if (Date.now() < d.getTime()) d.setDate(d.getDate() - 1);

@@ -320,7 +320,7 @@ function queueSale(payload, T, method, tendered) {
   q.push({ ref: payload.p_meta.client_ref, seq: offSeq, at: now, payload, total: T.total });
   writeQ(q);
   App.toast(LX('انحفظ البيع على الجهاز، وبيتزامن لما يرجع النت', 'Saved on this device; it will sync when back online'), 'ok');
-  return { offline: true, order_number: 'OFF-' + offSeq, created_at: now, subtotal: T.sub, discount: T.disc, total: T.total, vat_amount: rate ? Math.round(T.total * rate / (100 + rate) * 1000) / 1000 : 0,
+  return { offline: true, order_number: 'OFF-' + offSeq, created_at: now, subtotal: T.sub, discount: T.disc, total: T.total, vat_amount: T.vat,
            tendered: method === 'cash' ? tendered || null : null, change_due: method === 'cash' && tendered ? tendered - T.total : null };
 }
 let syncing = false;
@@ -420,8 +420,8 @@ function addLine(i, opts) {
 function totals() {
   const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0);
   const disc = Math.min(Math.max(Number(meta.discount) || 0, 0), sub);
-  const total = sub - disc, rate = Number(R.vat_rate || 0);
-  return { sub, disc, total, vat: Math.round(total * rate / (100 + rate) * 1000) / 1000, rate };
+  const V = App.vatCalc(R, sub - disc);
+  return { sub, disc, total: V.total, vat: V.vat, rate: V.rate, excl: V.excl };
 }
 function renderCart() {
   renderSaleTabs();
@@ -436,8 +436,9 @@ function renderCart() {
     <label class="kit"><input type="checkbox" id="mKit" ${meta.send_to_kitchen ? 'checked' : ''} style="width:auto"> ${x('to_kitchen')}</label>
     <div class="tot"><span>${x('subtotal')}</span><span class="num">${money(T.sub)}</span></div>
     <div class="tot"><span>${x('discount')}</span><input id="mDisc" type="number" step="0.001" min="0" value="${meta.discount || ''}" placeholder="0" dir="ltr" style="width:110px;padding:4px 8px;text-align:end"></div>
+    ${T.excl ? `<div class="tot"><span>${x('vat')} ${T.rate}%</span><span class="num">${money(T.vat)}</span></div>` : ''}
     <div class="tot big"><span>${x('total')}</span><span class="num">${money(T.total)}</span></div>
-    ${T.rate ? `<div class="tot small muted"><span>${x('vat_incl').replace('{r}', T.rate)}</span><span class="num">${money(T.vat)}</span></div>` : ''}
+    ${T.rate && !T.excl ? `<div class="tot small muted"><span>${x('vat_incl').replace('{r}', T.rate)}</span><span class="num">${money(T.vat)}</span></div>` : ''}
     <div class="paybtns"><button class="btn ok" id="payCash" ${cart.length ? '' : 'disabled'}>💵 ${x('cash')}</button><button class="btn primary" id="payCard" ${cart.length ? '' : 'disabled'}>💳 ${x('card')}</button></div>`;
   $('mTable').oninput = e => meta.table_label = e.target.value;
   $('mName').oninput = e => meta.customer_name = e.target.value;
@@ -512,7 +513,7 @@ function renderCheck() {
   const lineRow = (i, editable) => `<div class="ln ${editable ? '' : 'sentl'}"><div class="nm"><b>${esc(App.L(i, 'name'))}</b>${optsPlain(i.options) ? `<div class="op">${esc(optsPlain(i.options))}</div>` : ''}${i.note ? `<div class="small muted">📝 ${esc(i.note)}</div>` : ''}</div>
       ${editable ? `<span class="qt"><button data-q="${i.id}" data-n="${i.qty - 1}">−</button><span>${i.qty}</span><button data-q="${i.id}" data-n="${i.qty + 1}">+</button></span>` : `<span class="small">${i.qty}× ${i.served_at ? '🍽' : '🔥'}</span><button class="btn ghost sm" data-void="${i.id}" title="void">✕</button>`}
       <span class="lt num">${money(i.line_total)}</span></div>`;
-  const sub = live.reduce((s, i) => s + Number(i.line_total), 0), disc = Math.min(Math.max(Number(checkDisc) || 0, 0), sub), rate = Number(R.vat_rate || 0), tot = sub - disc;
+  const sub = live.reduce((s, i) => s + Number(i.line_total), 0), disc = Math.min(Math.max(Number(checkDisc) || 0, 0), sub), CV = App.vatCalc(R, sub - disc), rate = CV.rate, tot = CV.total;
   $('ckPanel').innerHTML = `<div class="cart-h"><button class="btn ghost sm" id="ckBack">← ${x('back_tables')}</button><b>${tb ? x('table') + ' ' + esc(tb.label) : esc(k.table_label || k.check_name || '')} · #${k.order_number}</b><span class="badge">${stOf(k)[1]}</span></div>
     <div class="lines">
       ${rounds.map(r => `<div class="rnd">${x('round')} ${r}</div>` + sent.filter(i => i.round === r).map(i => lineRow(i, false)).join('')).join('')}
@@ -524,8 +525,9 @@ function renderCheck() {
       <label class="kit"><input type="checkbox" id="ckPk" ${printKitchen ? 'checked' : ''} style="width:auto"> ${x('print_kitchen')}</label>
       <div class="tot"><span>${x('subtotal')}</span><span class="num">${money(sub)}</span></div>
       <div class="tot"><span>${x('discount')}</span><input id="ckDisc" type="number" step="0.001" min="0" value="${checkDisc || ''}" placeholder="0" dir="ltr" style="width:110px;padding:4px 8px;text-align:end"></div>
+      ${CV.excl ? `<div class="tot"><span>${x('vat')} ${rate}%</span><span class="num">${money(CV.vat)}</span></div>` : ''}
       <div class="tot big"><span>${x('total')}</span><span class="num">${money(tot)}</span></div>
-      ${rate ? `<div class="tot small muted"><span>${x('vat_incl').replace('{r}', rate)}</span><span class="num">${money(Math.round(tot * rate / (100 + rate) * 1000) / 1000)}</span></div>` : ''}
+      ${rate && !CV.excl ? `<div class="tot small muted"><span>${x('vat_incl').replace('{r}', rate)}</span><span class="num">${money(CV.vat)}</span></div>` : ''}
       <button class="btn" id="ckBill" ${live.length ? '' : 'disabled'}>🖨 ${x('print_bill')}</button>
       <div class="paybtns"><button class="btn ok" id="ckCash" ${live.length ? '' : 'disabled'}>💵 ${x('cash')}</button><button class="btn primary" id="ckCard" ${live.length ? '' : 'disabled'}>💳 ${x('card')}</button></div>
     </div>`;
@@ -581,7 +583,7 @@ function billHTML(k, disc) {
   const live = k.order_items.filter(i => !i.voided), sub = live.reduce((s, i) => s + Number(i.line_total), 0);
   return receiptHTML({ order_number: k.order_number, created_at: new Date().toISOString(), table_label: k.table_label, customer_name: k.check_name || k.customer_name,
     lines: live.map(i => ({ name: App.L(i, 'name'), opts: optsPlain(i.options), qty: i.qty, total: Number(i.line_total) })),
-    subtotal: sub, discount: disc, total: sub - disc, vat_amount: Math.round((sub - disc) * Number(R.vat_rate || 0) / (100 + Number(R.vat_rate || 0)) * 1000) / 1000, method: null, tendered: null, change_due: null });
+    subtotal: sub, discount: disc, total: App.vatCalc(R, sub - disc).total, vat_amount: App.vatCalc(R, sub - disc).vat, method: null, tendered: null, change_due: null });
 }
 
 // ---------- modals ----------
