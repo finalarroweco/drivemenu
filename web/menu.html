@@ -159,6 +159,8 @@
   .item h3 { font-size: .86rem; font-weight: 500; margin: 0; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .prow { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .prow .price { font-weight: 700; color: #000; font-size: .88rem; }
+  .vx { display: block; font-size: .66rem; font-weight: 500; color: #8A8178; line-height: 1.2; }
+  .vxn { display: block; font-size: .8rem; font-weight: 500; color: #8A8178; margin-top: 2px; }
   .plus, .stepper { position: static; box-shadow: none; }
   .plus { width: 30px; height: 30px; background: var(--brand); color: #fff; font-size: 20px; font-weight: 600; flex: none; }
   .plus.has { background: var(--ink); font-size: .85rem; }
@@ -282,6 +284,7 @@ function cartLines() {
   return Object.entries(cart).map(([key, l]) => { const item = items.find(i => i.id === l.id); return { key, item, qty: l.qty, opts: l.opts || {}, note: l.note || '', unit: item ? Number(item.price) + extrasOf(item, l.opts) : 0 }; })
     .filter(l => l.item && l.item.is_available && l.qty > 0);
 }
+function VX() { return R && R.vat_inclusive === false ? `<small class="vx">${LL('+ الضريبة ' + Number(R.vat_rate) + '%', '+ ' + Number(R.vat_rate) + '% VAT')}</small>` : ''; }
 function cartTotal() { return cartLines().reduce((s, l) => s + l.unit * l.qty, 0); }
 function cartCount() { return cartLines().reduce((s, l) => s + l.qty, 0); }
 const RIAL_SVG = '<svg class="rial" viewBox="6 13.5 30 23" aria-hidden="true"><path d="M26.2 20.6C25.5 17 22.5 15.5 20.2 15.6C17 15.8 15.2 18.6 15.6 22C16 26.5 20 31 24 34.8M7 29.2H34.6M7 35H34.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
@@ -362,13 +365,13 @@ function picHTML(i) {
 function topCard(i, k) {
   return `<div class="tcard ${i.is_available ? '' : 'off'}" data-open="${i.id}">
     <div class="media">${picHTML(i)}${!i.is_available ? `<span class="soldout">${t('unavailable')}</span>` : ''}</div>
-    <div class="tinfo"><h3>${esc(App.L(i, 'name'))}</h3><div class="prow"><span class="price num">${money(i.price)}</span>${ctrlHTML(i)}</div></div></div>`;
+    <div class="tinfo"><h3>${esc(App.L(i, 'name'))}</h3><div class="prow"><span class="price num">${money(i.price)}${VX()}</span>${ctrlHTML(i)}</div></div></div>`;
 }
 function itemHTML(i) {
   return `<div class="item ${i.is_available ? '' : 'off'}" data-open="${i.id}">
     <div class="media">${picHTML(i)}${badgeHTML(i)}${!i.is_available ? `<span class="soldout">${t('unavailable')}</span>` : ''}</div>
     <div class="info"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p class="idesc">${esc(App.L(i, 'description'))}</p>` : ''}
-      <div class="prow"><span class="price num">${money(i.price)}</span>${ctrlHTML(i)}</div></div>
+      <div class="prow"><span class="price num">${money(i.price)}${VX()}</span>${ctrlHTML(i)}</div></div>
   </div>`;
 }
 
@@ -392,6 +395,7 @@ function render() {
     <div class="meta">
       <span class="${R.is_open ? 'open' : 'shut'}">● ${R.is_open ? LL('مفتوح الآن', 'Open now') : LL('مغلق الآن', 'Closed now')}</span>
       ${R.open_time && R.close_time ? `<span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><bdi>${fmtTime(R.open_time)} – ${fmtTime(R.close_time)}</bdi></span>` : ''}
+      ${R.vat_inclusive === false ? `<span>${LL(`الأسعار غير شاملة الضريبة ${Number(R.vat_rate)}%`, `Prices exclude ${Number(R.vat_rate)}% VAT`)}</span>` : ''}
       ${R.show_eta !== false ? `<span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg>~${R.base_prep_minutes}+ ${t('minutes')}</span>` : ''}
       ${(R.location_url || App.L(R, 'address')) ? `<a class="loc" href="${esc(R.location_url || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((R.name_en || R.name_ar) + ' ' + (R.address_en || R.address_ar)))}" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>${esc(App.L(R, 'address') || LL('الموقع', 'Location'))}</a>` : ''}
     </div>
@@ -500,7 +504,7 @@ function renderPicker(s) {
     ${badgeHTML(i)}
     <h2 class="pk-name">${esc(App.L(i, 'name'))}</h2>
     ${App.L(i, 'description') ? `<p class="pk-desc">${esc(App.L(i, 'description'))}</p>` : ''}
-    <div class="pk-price num">${money(i.price)}</div>
+    <div class="pk-price num">${money(i.price)}${R.vat_inclusive === false ? `<span class="vxn">${LL(`السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%`, `Price excludes ${Number(R.vat_rate)}% VAT`)}</span>` : ''}</div>
     ${opts.map(g => g.type === 'pieces' ? piecesHTML(i, g) : `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${g.required ? 'brand' : ''}">${g.required ? t('required') : t('optional')} · ${t(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span></div>
       ${(g.choices || []).map(c => { const on = (pickOpts[g.id] || []).includes(c.id); return `<label class="optc ${on ? 'on' : ''}"><input type="${g.type === 'multi' ? 'checkbox' : 'radio'}" name="g-${esc(g.id)}" data-g="${esc(g.id)}" data-c="${esc(c.id)}" ${on ? 'checked' : ''}>
         <span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</label>`; }).join('')}</div>`).join('')}

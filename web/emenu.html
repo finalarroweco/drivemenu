@@ -104,7 +104,7 @@ function money(v) {
 function initial(s) { return esc((s || '?').trim().charAt(0)); }
 
 async function fetchAll() {
-  const { data: r, error } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_suspended,kind_ar,kind_en').eq('slug', slug).maybeSingle();
+  const { data: r, error } = await sb.from('restaurants').select('id,slug,name_ar,name_en,logo_url,currency,is_suspended,kind_ar,kind_en,vat_rate,vat_inclusive').eq('slug', slug).maybeSingle();
   if (error) throw error;
   if (!r) return { missing: true };
   const [sv, c, m] = await Promise.all([
@@ -139,7 +139,7 @@ function render() {
   $('root').innerHTML = `<div class="em">
     <aside class="rail">
       <div class="brand">${R.logo_url ? `<img class="lg" src="${esc(R.logo_url)}" alt="">` : `<div class="lg">🍽</div>`}
-        <div><h1>${esc(App.L(R, 'name'))}</h1>${App.L(R, 'kind') ? `<small>${esc(App.L(R, 'kind'))}</small>` : ''}</div>
+        <div><h1>${esc(App.L(R, 'name'))}</h1>${App.L(R, 'kind') ? `<small>${esc(App.L(R, 'kind'))}</small>` : ''}${R.vat_inclusive === false ? `<small style="display:block;opacity:.8">${App.lang === 'ar' ? `الأسعار غير شاملة الضريبة ${Number(R.vat_rate)}%` : `Prices exclude ${Number(R.vat_rate)}% VAT`}</small>` : ''}</div>
         <div class="rfoot2"><button class="rbtn" data-lang>${App.lang === 'ar' ? 'EN' : 'ع'}</button></div></div>
       <nav class="cats">${groups.map((g, k) => { const im = g.list.find(i => i.image_url); return `<button class="cat ${k ? '' : 'on'}" data-cat="${esc(g.c.id)}"><span class="th">${im ? `<img src="${esc(im.image_url)}" alt="">` : initial(App.L(g.c, 'name'))}</span><span>${esc(App.L(g.c, 'name'))}</span></button>`; }).join('')}</nav>
       <div class="rfoot"><button class="rbtn" data-lang>${App.lang === 'ar' ? 'English' : 'عربي'}</button><button class="rbtn" id="btnFull" aria-label="${LL('ملء الشاشة', 'Full screen')}">${ICON.full}</button><button class="rbtn" id="btnTop" aria-label="${LL('للأعلى', 'Top')}">${ICON.top}</button></div>
@@ -153,14 +153,14 @@ function card(i) {
   const b = BADGES[i.badge];
   return `<div class="it ${i.is_available ? '' : 'off'}" data-open="${esc(i.id)}">
     <div class="ph" data-off="${esc(t('unavailable'))}">${i.image_url ? `<img src="${esc(i.image_url)}" alt="" loading="lazy">` : initial(App.L(i, 'name'))}${b ? `<span class="badge2">${b[0]} ${LL(b[1], b[2])}</span>` : ''}</div>
-    <div class="bd"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p>${esc(App.L(i, 'description'))}</p>` : ''}<div class="pr">${money(i.price)}</div></div></div>`;
+    <div class="bd"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p>${esc(App.L(i, 'description'))}</p>` : ''}<div class="pr">${money(i.price)}${R.vat_inclusive === false ? `<small style="display:block;font-size:.7rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? '+ الضريبة ' + Number(R.vat_rate) + '%' : '+ ' + Number(R.vat_rate) + '% VAT'}</small>` : ''}</div></div></div>`;
 }
 function openItem(id) {
   const i = items.find(x => x.id === id); if (!i) return;
   const opts = (i.options || []).filter(g => (g.choices || []).length);
   $('dt').innerHTML = `<div class="img">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : initial(App.L(i, 'name'))}<button class="dx" id="dx" aria-label="close">✕</button></div>
     <div class="tx"><h2>${esc(App.L(i, 'name'))}</h2>${App.L(i, 'description') ? `<p class="desc">${esc(App.L(i, 'description'))}</p>` : ''}
-      <div class="price">${money(i.price)}</div>
+      <div class="price">${money(i.price)}${R.vat_inclusive === false ? `<small style="display:block;font-size:.9rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? `السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%` : `Price excludes ${Number(R.vat_rate)}% VAT`}</small>` : ''}</div>
       ${!i.is_available ? `<div class="ask" style="margin:0">${t('unavailable')}</div>` : ''}
       ${opts.map(g => `<div class="og"><b>${esc(App.L(g, 'name'))}</b><div class="ch">${g.choices.map(c => `<span>${esc(App.L(c, 'name'))}${Number(c.price) ? `<em style="direction:ltr;unicode-bidi:isolate">+${money(c.price)}</em>` : ''}</span>`).join('')}</div></div>`).join('')}
       <div class="ask">${LL('للطلب، اطلب من الموظف 🙂', 'To order, please ask our staff 🙂')}</div></div>`;
