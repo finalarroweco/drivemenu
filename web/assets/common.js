@@ -56,7 +56,7 @@
       const m = (e && (e.message || e.error_description)) || String(e);
       const map = {
         RESTAURANT_CLOSED: 'closed_msg', RESTAURANT_SUSPENDED: 'suspended_msg', NOT_ALLOWED: 'not_admin', CARD_DECLINED: 'card_declined', USER_NOT_FOUND: 'user_not_found',
-        CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
+        CAR_PLATE_REQUIRED: 'plate_required', PHONE_REQUIRED: 'phone_required', PICKUP_NAME_REQUIRED: 'name_required', OPTION_REQUIRED: 'option_required', BAD_OPTIONS: 'option_required', restaurants_payment_any: 'need_one_method', EMPTY_CART: 'empty_cart', ORDER_NOT_FOUND: 'not_found'
       };
       const code = (e && (e.code || e.error_code)) || '';
       const ar = lang === 'ar';

@@ -582,7 +582,7 @@ function renderSheet() {
           <label class="field"><span>${t('parking_spot')}</span><input name="parking_spot" dir="ltr" value="${esc(car.parking_spot || '')}"></label>
         </div>` : ''}
         <div class="grid2">
-          <label class="field"><span>${t('your_name')}</span><input name="name" value="${esc(car.name || '')}" autocomplete="name"></label>
+          <label class="field"><span>${mode === 'pickup' ? LL('الاسم', 'Name') + ' *' : t('your_name')}</span><input name="name" ${mode === 'pickup' ? 'required' : ''} value="${esc(car.name || '')}" autocomplete="name"></label>
           <label class="field"><span>${mode === 'table' ? LL('رقم الهاتف (اختياري)', 'Phone (optional)') : t('your_phone') + ' *'}</span><input name="phone" type="tel" ${mode === 'table' ? '' : 'required minlength="7"'} pattern="[+0-9 ]{7,20}" value="${esc(car.phone || '')}" dir="ltr" autocomplete="tel" placeholder="9xxxxxxx"></label>
         </div>
         <label class="field"><span>${t('notes')}</span><textarea name="notes" rows="2">${esc(car.notes || '')}</textarea></label>
@@ -633,6 +633,7 @@ async function placeOrder(e) {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
   if (mode === 'car' && !(f.car_plate || '').trim()) { App.toast(t('plate_required'), 'bad'); return; }
+  if (mode === 'pickup' && !(f.name || '').trim()) { App.toast(t('name_required'), 'bad'); return; }
   if (mode !== 'table' && (f.phone || '').replace(/\D/g, '').length < 7) { App.toast(t('phone_required'), 'bad'); return; }
   try { const prev = getCar(); localStorage.setItem(CAR_KEY, JSON.stringify(Object.assign(prev, mode === 'car' ? { car_make: f.car_make, car_color: f.car_color, car_plate: f.car_plate } : {}, { name: f.name, phone: f.phone || prev.phone }))); } catch (er) {}
   draft = f;
