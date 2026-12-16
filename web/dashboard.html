@@ -933,21 +933,21 @@ async function paneStaff() {
     const { error } = await sb.rpc('remove_member', { p_restaurant: R.id, p_user: b.dataset.rm });
     if (error) return App.toast(App.errMsg(error), 'bad'); paneStaff();
   });
-  if (SV.has('pos') || SV.has('tables')) posStaffSection();
+  posStaffSection(SV.has('pos') || SV.has('tables'));
 }
 
 // ---------- POS staff PINs + activity log ----------
-async function posStaffSection() {
+async function posStaffSection(withPins = true) {
   const host = document.createElement('div'); $('pane').appendChild(host);
   const [{ data: rs }, { data: staff, error }, { data: log }] = await Promise.all([
     sb.from('restaurants').select('pos_pin_required,pos_autolock_min').eq('id', R.id).single(),
     sb.rpc('pos_staff_list', { p_restaurant: R.id }),
     sb.from('audit_log').select('id,action,staff_id,approved_by,amount,detail,order_id,created_at').eq('restaurant_id', R.id).neq('action', 'login').order('created_at', { ascending: false }).limit(60)
   ]);
-  if (error) { host.innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
+  if (error && withPins) { host.innerHTML = `<div class="empty">${esc(App.errMsg(error))}</div>`; return; }
   const list = staff || [], nm = id => (list.find(z => z.id === id) || {}).name || '—', on = !!(rs && rs.pos_pin_required);
   const ACT = { edit_item: ['✎', 'تعديل طلب سيارة', 'Edited a car order'], discount: ['🏷', 'خصم', 'Discount'], void: ['✕', 'حذف صنف من المطبخ', 'Voided sent item'], cancel: ['🚫', 'إلغاء طلب', 'Cancelled order'], shift_open: ['🔓', 'فتح وردية', 'Shift opened'], shift_close: ['🔒', 'إقفال وردية', 'Shift closed'], pin_failed: ['⚠️', 'رمز غلط', 'Wrong PIN'] };
-  host.innerHTML = `<div class="card" style="max-width:720px">
+  host.innerHTML = `${withPins ? `<div class="card" style="max-width:720px">
     <h2 style="margin-top:0">🔐 ${LX('رموز الكاشير والصلاحيات', 'POS PINs & permissions')}</h2>
     <p class="muted small">${LX('كل موظف بيدخل على الكاشير برمز خاص فيه، وكل بيع بينسجل باسمه. الخصم وحذف صنف انبعت للمطبخ وإلغاء طلب مقبول وإقفال الوردية بدهم رمز مدير.', 'Each staff member signs in to the POS with their own PIN and every sale is recorded under their name. Discounts, voiding sent items, cancelling accepted orders and closing the shift need a manager PIN.')}</p>
     <label class="row" style="gap:10px;margin:10px 0"><input type="checkbox" id="pinOn" ${on ? 'checked' : ''} style="width:auto"><b>${LX('تشغيل رموز الموظفين على الكاشير', 'Require staff PINs on the POS')}</b></label>
@@ -959,12 +959,13 @@ async function posStaffSection() {
     ${on && !list.some(z => z.role === 'manager' && z.active) ? `<div class="small" style="background:var(--warn-soft);padding:8px 10px;border-radius:10px;margin-bottom:8px">⚠️ ${LX('ضيف مدير واحد على الأقل، وإلا ما حدا بيقدر يعمل خصم أو يقفل الوردية.', 'Add at least one manager, otherwise nobody can give discounts or close the shift.')}</div>` : ''}
     <table><tbody>${list.map(z => `<tr style="${z.active ? '' : 'opacity:.5'}"><td><b>${esc(z.name)}</b></td><td><span class="badge ${z.role === 'manager' ? 'brand' : ''}">${z.role === 'manager' ? '⭐ ' + LX('مدير', 'Manager') : LX('كاشير', 'Cashier')}</span></td>
       <td style="text-align:end;white-space:nowrap"><button class="btn ghost sm" data-pin="${z.id}">🔑 ${LX('رمز جديد', 'New PIN')}</button><button class="btn ghost sm" data-ptog="${z.id}">${z.active ? LX('إيقاف', 'Disable') : LX('تفعيل', 'Enable')}</button><button class="btn ghost sm danger" data-pdel="${z.id}">✕</button></td></tr>`).join('') || `<tr><td class="muted small">${LX('ما في موظفين لسا', 'No staff yet')}</td></tr>`}</tbody></table></div>
-  <div class="card" style="max-width:720px"><h2 style="margin-top:0">📋 ${LX('سجل العمليات الحساسة', 'Sensitive actions log')}</h2>
+` : ''}  <div class="card" style="max-width:720px"><h2 style="margin-top:0">📋 ${LX('سجل العمليات الحساسة', 'Sensitive actions log')}</h2>
     ${(log || []).length ? log.map(a => { const k = ACT[a.action] || ['•', a.action, a.action], d = a.detail || {};
       return `<div class="row spread" style="padding:8px 0;border-bottom:1px solid var(--line);gap:10px"><div><span>${k[0]}</span> <b>${LX(k[1], k[2])}</b>${a.staff_id ? ` · ${esc(nm(a.staff_id))}` : ''}${a.approved_by && a.approved_by !== a.staff_id ? ` <span class="small" style="color:var(--brand)">✔ ${esc(nm(a.approved_by))}</span>` : ''}
-        <div class="small muted">${[d.item ? d.item + (d.from != null ? ` (${d.from} → ${d.to})` : '') : '', d.number ? '#' + d.number : '', d.role === 'cashier' ? LX('كاشير', 'Cashier') : d.role === 'owner' ? LX('المالك', 'Owner') : '', d.reason, d.difference != null ? LX('فرق الصندوق', 'Cash difference') + ' ' + App.money(d.difference, R.currency) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="small muted">${[d.item ? d.item + (d.from != null ? ` (${d.from} → ${d.to})` : '') : '', d.number ? '#' + d.number : '', (d.role === 'cashier' ? LX('كاشير', 'Cashier') : d.role === 'owner' ? LX('المالك', 'Owner') : d.role === 'waiter' ? LX('ويتر', 'Waiter') : '') + (d.email ? ' · ' + d.email : ''), d.reason, d.difference != null ? LX('فرق الصندوق', 'Cash difference') + ' ' + App.money(d.difference, R.currency) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="num" style="text-align:end">${a.amount != null ? `<b>${App.money(a.amount, R.currency)}</b>` : ''}<div class="small muted">${fmtDT(a.created_at)}</div></div></div>`; }).join('') : `<div class="empty small">${LX('ما في عمليات لسا', 'Nothing yet')}</div>`}</div>`;
   const reload = () => { host.remove(); posStaffSection(); };
+  if (!withPins) return;
   $('pinOn').onchange = async e => {
     if (e.target.checked && !list.some(z => z.role === 'manager' && z.active)) { e.target.checked = false; App.toast(LX('ضيف مدير أول', 'Add a manager first'), 'bad'); return; }
     const { error } = await sb.from('restaurants').update({ pos_pin_required: e.target.checked }).eq('id', R.id); if (error) App.toast(App.errMsg(error), 'bad'); else App.toast(t('saved'), 'ok'); reload();
