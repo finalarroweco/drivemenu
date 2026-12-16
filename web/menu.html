@@ -339,7 +339,7 @@ async function load() {
   SV = new Set((sv.data || []).filter(s => s.active && (!s.until || new Date(s.until) > new Date())).map(s => s.service));
   TBL = tb.data && tb.data.is_active ? tb.data : null;
   if (TBL && SV.has('tables')) mode = 'table';
-  else if (orderModes().length) { if (!orderModes().includes(mode)) mode = orderModes()[0]; }
+  else if (orderModes().length) { const want = QS.get('m'); mode = orderModes().includes(want) ? want : orderModes()[0]; }
   else if (SV.has('emenu') || SV.has('tables')) mode = 'view';
   else { $('root').innerHTML = `<div class="empty">🍽<br>${esc(App.L(r, 'name'))}<br><span class="muted">${t('unavailable_now')}</span></div>`; return; }
   const [c, m] = await Promise.all([
@@ -567,7 +567,7 @@ function renderSheet() {
         <label class="${when === 'now' ? 'on' : ''}"><input type="radio" name="when" value="now" ${when === 'now' ? 'checked' : ''}> ${t('asap')}</label>
         <label class="${when === 'later' ? 'on' : ''}"><input type="radio" name="when" value="later" ${when === 'later' ? 'checked' : ''}> ${t('schedule_later')}</label></div>
       ${when === 'later' ? `<select id="slot" style="margin-bottom:14px">${sl.map(x => `<option value="${x}" ${x === slotIso ? 'selected' : ''}>${esc(slotLabel(x))}</option>`).join('')}</select>` : ''}` : ''}
-      ${orderModes().length > 1 && mode !== 'table' ? `<h3>${LL('طريقة الاستلام', 'How do you want it?')}</h3>
+      ${orderModes().length > 1 && mode !== 'table' && QS.get('m') === 'choose' ? `<h3>${LL('طريقة الاستلام', 'How do you want it?')}</h3>
       <div class="paym choice2">
         <label class="${mode === 'car' ? 'on' : ''}"><input type="radio" name="omode" value="car" ${mode === 'car' ? 'checked' : ''}> 🚗 ${LL('للسيارة', 'To my car')}</label>
         <label class="${mode === 'pickup' ? 'on' : ''}"><input type="radio" name="omode" value="pickup" ${mode === 'pickup' ? 'checked' : ''}> 🛍 ${LL('استلام من المحل', 'Pick up inside')}</label></div>` : ''}
