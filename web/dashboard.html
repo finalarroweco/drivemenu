@@ -139,7 +139,7 @@
 const $ = id => document.getElementById(id), t = k => App.t(k), esc = App.esc;
 let user = null, mems = [], R = null, role = null, tab = 'home', cats = [], items = [], isAdmin = false;
 
-$('btnLogout').onclick = async () => { await sb.auth.signOut(); location.href = '/'; };
+$('btnLogout').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.href = '/'; };
 PWA.bindButton($('btnInstall'));
 
 async function init() {
@@ -273,7 +273,7 @@ function renderShell() {
   <div class="msheet"><div class="in">${opsHTML}<nav class="snav">${navHTML}</nav>${footHTML}</div></div>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   document.querySelectorAll('.rsel').forEach(sel => sel.onchange = () => { if (sel.value === '__new') { stopOrdersLive(); document.body.classList.remove('shell'); renderCreate(); } else loadMems(sel.value); });
-  document.querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => { await sb.auth.signOut(); location.href = '/'; });
+  document.querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.href = '/'; });
   document.querySelectorAll('#root [data-lang-toggle]').forEach(b => { b.setAttribute('dir', 'ltr'); b.innerHTML = `<span class="${App.lang === 'ar' ? 'on' : ''}" data-l="ar">AR</span><span class="${App.lang === 'en' ? 'on' : ''}" data-l="en">EN</span>`; b.onclick = e => { const l = e.target.closest('[data-l]')?.dataset.l; if (l) { if (l !== App.lang) App.setLang(l); } else App.toggleLang(); }; });
   const sh = document.querySelector('.msheet'); document.querySelector('[data-more]').onclick = () => sh.classList.add('open'); sh.onclick = e => { if (e.target === sh) sh.classList.remove('open'); };
   document.querySelectorAll('.qOpen').forEach(cb => cb.onchange = async e => {

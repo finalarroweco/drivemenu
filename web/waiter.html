@@ -144,7 +144,7 @@ async function tap(b) {
 }
 
 $('btnSound').onclick = () => { soundOn = !soundOn; localStorage.setItem('w-sound', soundOn ? 'on' : 'off'); labels(); if (soundOn) beep(); };
-$('btnOut').onclick = async () => { await sb.auth.signOut(); location.href = '/'; };
+$('btnOut').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.href = '/'; };
 document.addEventListener('langchange', () => { labels(); render(); });
 App.applyLang();
 init();
