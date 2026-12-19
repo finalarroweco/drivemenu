@@ -347,8 +347,39 @@ async function load() {
     sb.from('menu_items').select('*').eq('restaurant_id', r.id).order('sort_order').order('created_at')
   ]);
   cats = c.data || []; items = m.data || [];
-  loadCart(); render();
+  loadCart(); pruneCart(); render();
+  loadedAt = Date.now();
 }
+
+// Drop cart lines that no longer match the menu (item removed or its options changed), so a stale cart can't show old choices or fail at checkout.
+function pruneCart() {
+  let changed = false;
+  for (const k of Object.keys(cart)) {
+    const l = cart[k], it = items.find(x => x.id === l.id);
+    let ok = !!it && it.is_available !== false;
+    if (ok) for (const g of it.options || []) {
+      const sel = (l.opts || {})[g.id] || [];
+      if (sel.some(cid => !(g.choices || []).some(c => c.id === cid))) { ok = false; break; }
+      if (g.required && g.type !== 'pieces' && !sel.length) { ok = false; break; }
+    }
+    if (ok) for (const gid of Object.keys(l.opts || {})) if (!(it.options || []).some(g => g.id === gid)) { ok = false; break; }
+    if (!ok) { delete cart[k]; changed = true; }
+  }
+  if (changed) { saveCart(); setTimeout(() => App.toast && App.toast(LL('تحدّث المنيو، أعد اختيار بعض الأصناف من السلة', 'The menu was updated, please re-add some items'), 'warn'), 600); }
+}
+
+// A menu left open in the background picks up price/option changes when the customer comes back to it.
+let loadedAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !R || Date.now() - loadedAt < 60000 || !$('sheetBg').classList.contains('hidden')) return;
+  loadedAt = Date.now();
+  const [c, m] = await Promise.all([
+    sb.from('categories').select('*').eq('restaurant_id', R.id).order('sort_order').order('created_at'),
+    sb.from('menu_items').select('*').eq('restaurant_id', R.id).order('sort_order').order('created_at')
+  ]);
+  if (c.error || m.error || !m.data) return;
+  cats = c.data || []; items = m.data; pruneCart(); render();
+});
 
 function ctrlHTML(i) {
   const q = itemQty(i.id), key = lineKey(i.id, {});
