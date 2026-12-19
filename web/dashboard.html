@@ -381,7 +381,7 @@ async function shiftsCard() {
 function subBanner() {
   const now = new Date();
   const fmt = d => d.toLocaleDateString(App.lang === 'ar' ? 'ar-OM-u-nu-latn' : 'en-GB', { dateStyle: 'medium' });
-  const mail = `<a class="btn sm primary" href="https://wa.me/96877455995?text=${encodeURIComponent('DriveMenu · ' + R.slug)}" target="_blank" rel="noopener">💬 ${t('sub_contact')}</a>`;
+  const mail = `<a class="btn sm primary" href="https://wa.me/96877455994?text=${encodeURIComponent('DriveMenu · ' + R.slug)}" target="_blank" rel="noopener">💬 ${t('sub_contact')}</a>`;
   if (!SV.size) return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><div><b>🔒 ${t('svc_none_title')}</b><div class="small">${t('svc_none_body')}</div></div>${mail}</div></div>`;
   const soon = SVR.filter(s => s.active && s.until && new Date(s.until) > now && (new Date(s.until) - now) < 30 * 864e5).sort((a, b) => new Date(a.until) - new Date(b.until))[0];
   if (soon) { const until = new Date(soon.until), days = Math.ceil((until - now) / 864e5); return `<div class="card flat" style="background:var(--warn-soft);border-color:transparent;margin:10px 0"><div class="row spread wrap"><b>⏳ ${t('svc_' + soon.service)} · ${t('sub_expiring').replace('{d}', days).replace('{date}', fmt(until))}</b>${mail.replace(t('sub_contact'), t('sub_renew'))}</div></div>`; }

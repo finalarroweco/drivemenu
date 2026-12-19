@@ -1,6 +1,6 @@
 // Shared header, footer, sign-in and WhatsApp links for the public website pages.
 (function () {
-  const WA = '96877455995', IG = 'drivemenu.app';
+  const WA = '96877455994', IG = 'drivemenu.app';
   // Restaurants shown in "Restaurants working with us": add one only with that restaurant's OK. logo: an image path, or leave it out for the name.
   const CLIENTS = [{ name: 'Camel Cookies' }];
   const ICON = {
@@ -45,7 +45,7 @@
       <div class="cols">
         <div><a class="s-logo" href="/"><i>${svg('car')}</i><span data-i18n="brand"></span></a><p data-i18n="f_about"></p><p style="color:var(--s-ink);font-weight:700" data-i18n="f_by"></p></div>
         <div><h4 data-i18n="f_pages"></h4>${pages.map(([h, k]) => `<a href="${h}" data-i18n="${k}"></a>`).join('')}</div>
-        <div><h4 data-i18n="f_reach"></h4><a data-wa="ask" target="_blank" rel="noopener"><span data-i18n="ct_wa"></span> · <span class="ltr">+968 7745 5995</span></a><a href="https://instagram.com/${IG}" target="_blank" rel="noopener"><span data-i18n="ct_ig"></span> · <span class="ltr">@${IG}</span></a><a href="/contact" data-i18n="f_place"></a></div>
+        <div><h4 data-i18n="f_reach"></h4><a data-wa="ask" target="_blank" rel="noopener"><span data-i18n="ct_wa"></span> · <span class="ltr">+968 7745 5994</span></a><a href="https://instagram.com/${IG}" target="_blank" rel="noopener"><span data-i18n="ct_ig"></span> · <span class="ltr">@${IG}</span></a><a href="/contact" data-i18n="f_place"></a></div>
       </div>
       <div class="bottom"><span>© <span id="sYear"></span> DriveMenu · <span data-i18n="f_rights"></span></span><span><a href="/privacy" data-i18n="privacy"></a><a href="/terms" data-i18n="terms"></a></span></div>
     </div></footer>
