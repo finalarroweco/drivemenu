@@ -284,7 +284,8 @@ function cartLines() {
   return Object.entries(cart).map(([key, l]) => { const item = items.find(i => i.id === l.id); return { key, item, qty: l.qty, opts: l.opts || {}, note: l.note || '', unit: item ? Number(item.price) + extrasOf(item, l.opts) : 0 }; })
     .filter(l => l.item && l.item.is_available && l.qty > 0);
 }
-function VX() { return R && R.vat_inclusive === false ? `<small class="vx">${LL('+ الضريبة ' + Number(R.vat_rate) + '%', '+ ' + Number(R.vat_rate) + '% VAT')}</small>` : ''; }
+function VX(i) { return R && R.vat_inclusive === false && !(i && i.vat_exempt) ? `<small class="vx">${LL('+ الضريبة ' + Number(R.vat_rate) + '%', '+ ' + Number(R.vat_rate) + '% VAT')}</small>` : ''; }
+function cartExempt() { return cartLines().filter(l => l.item.vat_exempt).reduce((s, l) => s + l.unit * l.qty, 0); }
 function cartTotal() { return cartLines().reduce((s, l) => s + l.unit * l.qty, 0); }
 function cartCount() { return cartLines().reduce((s, l) => s + l.qty, 0); }
 const RIAL_SVG = '<svg class="rial" viewBox="6 13.5 30 23" aria-hidden="true"><path d="M26.2 20.6C25.5 17 22.5 15.5 20.2 15.6C17 15.8 15.2 18.6 15.6 22C16 26.5 20 31 24 34.8M7 29.2H34.6M7 35H34.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
@@ -396,13 +397,13 @@ function picHTML(i) {
 function topCard(i, k) {
   return `<div class="tcard ${i.is_available ? '' : 'off'}" data-open="${i.id}">
     <div class="media">${picHTML(i)}${!i.is_available ? `<span class="soldout">${t('unavailable')}</span>` : ''}</div>
-    <div class="tinfo"><h3>${esc(App.L(i, 'name'))}</h3><div class="prow"><span class="price num">${money(i.price)}${VX()}</span>${ctrlHTML(i)}</div></div></div>`;
+    <div class="tinfo"><h3>${esc(App.L(i, 'name'))}</h3><div class="prow"><span class="price num">${money(i.price)}${VX(i)}</span>${ctrlHTML(i)}</div></div></div>`;
 }
 function itemHTML(i) {
   return `<div class="item ${i.is_available ? '' : 'off'}" data-open="${i.id}">
     <div class="media">${picHTML(i)}${badgeHTML(i)}${!i.is_available ? `<span class="soldout">${t('unavailable')}</span>` : ''}</div>
     <div class="info"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p class="idesc">${esc(App.L(i, 'description'))}</p>` : ''}
-      <div class="prow"><span class="price num">${money(i.price)}${VX()}</span>${ctrlHTML(i)}</div></div>
+      <div class="prow"><span class="price num">${money(i.price)}${VX(i)}</span>${ctrlHTML(i)}</div></div>
   </div>`;
 }
 
@@ -483,7 +484,7 @@ function renderBar() {
   const n = cartCount();
   if (window.Voice) { Voice.init(); Voice.sync(); }
   $('cartbar').classList.toggle('hidden', !n || !R.is_open || !canOrder());
-  $('cartCount').textContent = n; $('cartTotal').innerHTML = money(cartTotal());
+  $('cartCount').textContent = n; $('cartTotal').innerHTML = money(App.vatCalc(R, cartTotal(), cartExempt()).total);
 }
 
 document.addEventListener('click', e => {
@@ -535,7 +536,7 @@ function renderPicker(s) {
     ${badgeHTML(i)}
     <h2 class="pk-name">${esc(App.L(i, 'name'))}</h2>
     ${App.L(i, 'description') ? `<p class="pk-desc">${esc(App.L(i, 'description'))}</p>` : ''}
-    <div class="pk-price num">${money(i.price)}${R.vat_inclusive === false ? `<span class="vxn">${LL(`السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%`, `Price excludes ${Number(R.vat_rate)}% VAT`)}</span>` : ''}</div>
+    <div class="pk-price num">${money(i.price)}${R.vat_inclusive === false && !i.vat_exempt ? `<span class="vxn">${LL(`السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%`, `Price excludes ${Number(R.vat_rate)}% VAT`)}</span>` : ''}</div>
     ${opts.map(g => g.type === 'pieces' ? piecesHTML(i, g) : `<div class="optg"><div class="row spread"><b>${esc(App.L(g, 'name'))}</b><span class="badge ${g.required ? 'brand' : ''}">${g.required ? t('required') : t('optional')} · ${t(g.type === 'multi' ? 'pick_many' : 'pick_one')}</span></div>
       ${(g.choices || []).map(c => { const on = (pickOpts[g.id] || []).includes(c.id); return `<label class="optc ${on ? 'on' : ''}"><input type="${g.type === 'multi' ? 'checkbox' : 'radio'}" name="g-${esc(g.id)}" data-g="${esc(g.id)}" data-c="${esc(c.id)}" ${on ? 'checked' : ''}>
         <span class="grow">${esc(App.L(c, 'name'))}</span>${Number(c.price) ? `<span class="small num">+${money(c.price)}</span>` : ''}</label>`; }).join('')}</div>`).join('')}
@@ -576,7 +577,7 @@ function renderSheet() {
     if (!lines.length) { closeSheet(); return; }
     saveDraft();
     const car = Object.assign({}, getCar(), draft);
-    const sub = cartTotal(), disc = couponDiscount(sub), VT = App.vatCalc(R, sub - disc);
+    const sub = cartTotal(), disc = couponDiscount(sub), VT = App.vatCalc(R, sub - disc, cartExempt());
     const canSched = R.preorder_enabled !== false && mode !== 'table';
     if (!canSched) when = 'now';
     const sl = canSched && when === 'later' ? slots() : [];

@@ -153,14 +153,14 @@ function card(i) {
   const b = BADGES[i.badge];
   return `<div class="it ${i.is_available ? '' : 'off'}" data-open="${esc(i.id)}">
     <div class="ph" data-off="${esc(t('unavailable'))}">${i.image_url ? `<img src="${esc(i.image_url)}" alt="" loading="lazy">` : initial(App.L(i, 'name'))}${b ? `<span class="badge2">${b[0]} ${LL(b[1], b[2])}</span>` : ''}</div>
-    <div class="bd"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p>${esc(App.L(i, 'description'))}</p>` : ''}<div class="pr">${money(i.price)}${R.vat_inclusive === false ? `<small style="display:block;font-size:.7rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? '+ الضريبة ' + Number(R.vat_rate) + '%' : '+ ' + Number(R.vat_rate) + '% VAT'}</small>` : ''}</div></div></div>`;
+    <div class="bd"><h3>${esc(App.L(i, 'name'))}</h3>${App.L(i, 'description') ? `<p>${esc(App.L(i, 'description'))}</p>` : ''}<div class="pr">${money(i.price)}${R.vat_inclusive === false && !i.vat_exempt ? `<small style="display:block;font-size:.7rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? '+ الضريبة ' + Number(R.vat_rate) + '%' : '+ ' + Number(R.vat_rate) + '% VAT'}</small>` : ''}</div></div></div>`;
 }
 function openItem(id) {
   const i = items.find(x => x.id === id); if (!i) return;
   const opts = (i.options || []).filter(g => (g.choices || []).length);
   $('dt').innerHTML = `<div class="img">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : initial(App.L(i, 'name'))}<button class="dx" id="dx" aria-label="close">✕</button></div>
     <div class="tx"><h2>${esc(App.L(i, 'name'))}</h2>${App.L(i, 'description') ? `<p class="desc">${esc(App.L(i, 'description'))}</p>` : ''}
-      <div class="price">${money(i.price)}${R.vat_inclusive === false ? `<small style="display:block;font-size:.9rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? `السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%` : `Price excludes ${Number(R.vat_rate)}% VAT`}</small>` : ''}</div>
+      <div class="price">${money(i.price)}${R.vat_inclusive === false && !i.vat_exempt ? `<small style="display:block;font-size:.9rem;font-weight:500;color:#8A8178">${App.lang === 'ar' ? `السعر غير شامل ضريبة القيمة المضافة ${Number(R.vat_rate)}%` : `Price excludes ${Number(R.vat_rate)}% VAT`}</small>` : ''}</div>
       ${!i.is_available ? `<div class="ask" style="margin:0">${t('unavailable')}</div>` : ''}
       ${opts.map(g => `<div class="og"><b>${esc(App.L(g, 'name'))}</b><div class="ch">${g.choices.map(c => `<span>${esc(App.L(c, 'name'))}${Number(c.price) ? `<em style="direction:ltr;unicode-bidi:isolate">+${money(c.price)}</em>` : ''}</span>`).join('')}</div></div>`).join('')}
       <div class="ask">${LL('للطلب، اطلب من الموظف 🙂', 'To order, please ask our staff 🙂')}</div></div>`;

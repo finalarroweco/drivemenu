@@ -171,7 +171,7 @@ async function init() {
 }
 
 async function fetchOrders() {
-  const { data, error } = await sb.from('orders').select('*, order_items(id,name_ar,name_en,qty,unit_price,line_total,options,note,round,sent_at,served_at,voided)')
+  const { data, error } = await sb.from('orders').select('*, order_items(id,name_ar,name_en,qty,unit_price,line_total,options,note,round,sent_at,served_at,voided,vat_exempt)')
     .eq('restaurant_id', R.id).in('status', ['pending', 'preparing', 'ready']).order('created_at');
   if (error) { App.toast(App.errMsg(error), 'bad'); return; }
   const fresh = data.filter(o => o.status === 'pending' && !seen.has(o.id));
@@ -297,7 +297,7 @@ document.addEventListener('click', async e => {
 function editOrder(o) {
   const its = o.order_items.filter(i => !i.voided), want = Object.fromEntries(its.map(i => [i.id, i.qty]));
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  const total = () => App.vatCalc(R, its.reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0) - Number(o.discount || 0)).total;
+  const total = () => App.vatCalc(R, its.reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0) - Number(o.discount || 0), its.filter(i => i.vat_exempt).reduce((s, i) => s + Number(i.unit_price) * want[i.id], 0)).total;
   const draw = () => {
     const left = its.filter(i => want[i.id] > 0).length, changed = its.some(i => want[i.id] !== i.qty);
     bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h2 style="margin-top:0">✎ ${LX('تعديل الطلب', 'Edit order')} #${o.order_number}</h2>

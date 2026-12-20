@@ -420,7 +420,7 @@ function addLine(i, opts) {
 function totals() {
   const sub = cart.reduce((s, l) => s + l.unit * l.qty, 0);
   const disc = Math.min(Math.max(Number(meta.discount) || 0, 0), sub);
-  const V = App.vatCalc(R, sub - disc);
+  const V = App.vatCalc(R, sub - disc, cart.filter(l => l.item && l.item.vat_exempt).reduce((s, l) => s + l.unit * l.qty, 0));
   return { sub, disc, total: V.total, vat: V.vat, rate: V.rate, excl: V.excl };
 }
 function renderCart() {
@@ -451,7 +451,7 @@ function renderCart() {
 
 // ---------- tables & open bills ----------
 async function loadChecks() {
-  const { data } = await sb.from('orders').select('id,order_number,table_id,table_label,check_name,status,subtotal,total,discount,created_at,customer_name,order_items(id,menu_item_id,name_ar,name_en,qty,unit_price,line_total,options,note,round,sent_at,served_at,voided)')
+  const { data } = await sb.from('orders').select('id,order_number,table_id,table_label,check_name,status,subtotal,total,discount,created_at,customer_name,order_items(id,menu_item_id,name_ar,name_en,qty,unit_price,line_total,options,note,round,sent_at,served_at,voided,vat_exempt)')
     .eq('restaurant_id', R.id).eq('check_open', true).order('created_at');
   checks = data || [];
   if (curCheck && !checks.find(k => k.id === curCheck)) curCheck = null;
@@ -513,7 +513,7 @@ function renderCheck() {
   const lineRow = (i, editable) => `<div class="ln ${editable ? '' : 'sentl'}"><div class="nm"><b>${esc(App.L(i, 'name'))}</b>${optsPlain(i.options) ? `<div class="op">${esc(optsPlain(i.options))}</div>` : ''}${i.note ? `<div class="small muted">📝 ${esc(i.note)}</div>` : ''}</div>
       ${editable ? `<span class="qt"><button data-q="${i.id}" data-n="${i.qty - 1}">−</button><span>${i.qty}</span><button data-q="${i.id}" data-n="${i.qty + 1}">+</button></span>` : `<span class="small">${i.qty}× ${i.served_at ? '🍽' : '🔥'}</span><button class="btn ghost sm" data-void="${i.id}" title="void">✕</button>`}
       <span class="lt num">${money(i.line_total)}</span></div>`;
-  const sub = live.reduce((s, i) => s + Number(i.line_total), 0), disc = Math.min(Math.max(Number(checkDisc) || 0, 0), sub), CV = App.vatCalc(R, sub - disc), rate = CV.rate, tot = CV.total;
+  const sub = live.reduce((s, i) => s + Number(i.line_total), 0), disc = Math.min(Math.max(Number(checkDisc) || 0, 0), sub), CV = App.vatCalc(R, sub - disc, live.filter(i => i.vat_exempt).reduce((s, i) => s + Number(i.line_total), 0)), rate = CV.rate, tot = CV.total;
   $('ckPanel').innerHTML = `<div class="cart-h"><button class="btn ghost sm" id="ckBack">← ${x('back_tables')}</button><b>${tb ? x('table') + ' ' + esc(tb.label) : esc(k.table_label || k.check_name || '')} · #${k.order_number}</b><span class="badge">${stOf(k)[1]}</span></div>
     <div class="lines">
       ${rounds.map(r => `<div class="rnd">${x('round')} ${r}</div>` + sent.filter(i => i.round === r).map(i => lineRow(i, false)).join('')).join('')}
@@ -583,7 +583,7 @@ function billHTML(k, disc) {
   const live = k.order_items.filter(i => !i.voided), sub = live.reduce((s, i) => s + Number(i.line_total), 0);
   return receiptHTML({ order_number: k.order_number, created_at: new Date().toISOString(), table_label: k.table_label, customer_name: k.check_name || k.customer_name,
     lines: live.map(i => ({ name: App.L(i, 'name'), opts: optsPlain(i.options), qty: i.qty, total: Number(i.line_total) })),
-    subtotal: sub, discount: disc, total: App.vatCalc(R, sub - disc).total, vat_amount: App.vatCalc(R, sub - disc).vat, method: null, tendered: null, change_due: null });
+    subtotal: sub, discount: disc, total: App.vatCalc(R, sub - disc, live.filter(i => i.vat_exempt).reduce((s, i) => s + Number(i.line_total), 0)).total, vat_amount: App.vatCalc(R, sub - disc, live.filter(i => i.vat_exempt).reduce((s, i) => s + Number(i.line_total), 0)).vat, method: null, tendered: null, change_due: null });
 }
 
 // ---------- modals ----------
